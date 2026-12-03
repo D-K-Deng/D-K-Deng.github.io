@@ -1,0 +1,17 @@
+---
+import ArchivePanel from "@components/ArchivePanel.svelte";
+import I18nKey from "@i18n/i18nKey";
+import { i18n } from "@i18n/translation";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import { getSortedPostsList } from "../../utils/content-utils";
+
+const sortedPostsList = await getSortedPostsList("zh-CN");
+---
+
+<MainGridLayout title={i18n(I18nKey.archive, "zh-CN")} lang="zh-CN">
+  <ArchivePanel
+    sortedPosts={sortedPostsList}
+    locale="zh-CN"
+    client:only="svelte"
+  />
+</MainGridLayout>

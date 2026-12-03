@@ -31,10 +31,24 @@ const map: { [key: string]: Translation } = {
 };
 
 export function getTranslation(lang: string): Translation {
-	return map[lang.toLowerCase()] || defaultTranslation;
+	const normalizedLang = lang.trim().toLowerCase().replace(/-/g, "_");
+	const directMatch = map[normalizedLang];
+	if (directMatch) return directMatch;
+
+	// Gracefully handle more specific browser-style language tags such as
+	// `zh-Hans-CN` and `en-CA` when they are passed by runtime locale code.
+	if (normalizedLang.startsWith("zh_")) {
+		return /(?:^|_)(?:tw|hk|mo|hant)(?:_|$)/.test(normalizedLang)
+			? zh_TW
+			: zh_CN;
+	}
+
+	return map[normalizedLang.split("_")[0]] || defaultTranslation;
 }
 
-export function i18n(key: I18nKey): string {
-	const lang = siteConfig.lang || "en";
+export function i18n(
+	key: I18nKey,
+	lang: string = siteConfig.lang || "en",
+): string {
 	return getTranslation(lang)[key];
 }

@@ -7,12 +7,9 @@ import MainGridLayout from "../layouts/MainGridLayout.astro";
 ---
 
 <MainGridLayout
-  title={i18n(I18nKey.about)}
-  description="Zhaowen Deng — building thoughtful systems at the intersection of AI, HCI, and intelligent agents."
-  immersive
+  title={i18n(I18nKey.about, "en")}
+  description="Zhaowen Deng’s education, selected research and engineering projects, and music recordings."
+  lang="en"
 >
-  <script is:inline slot="head">
-    document.documentElement.classList.add("about-page-active");
-  </script>
-  <AboutExperience client:load />
+  <AboutExperience locale="en" client:load />
 </MainGridLayout>

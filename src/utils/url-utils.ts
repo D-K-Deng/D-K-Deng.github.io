@@ -1,5 +1,7 @@
 import I18nKey from "@i18n/i18nKey";
+import { localizePath, normalizeLocale, type SiteLocale } from "@i18n/locale";
 import { i18n } from "@i18n/translation";
+import { taxonomySlug } from "@i18n/taxonomy";
 
 export function pathsEqual(path1: string, path2: string) {
 	const normalizedPath1 = path1.replace(/^\/|\/$/g, "").toLowerCase();
@@ -12,23 +14,35 @@ function joinUrl(...parts: string[]): string {
 	return joined.replace(/\/+/g, "/");
 }
 
-export function getPostUrlBySlug(slug: string): string {
-	return url(`/posts/${slug}/`);
+function publicPostSlug(slug: string): string {
+	return slug.replace(/^zh-cn\//i, "");
 }
 
-export function getTagUrl(tag: string): string {
-	if (!tag) return url("/Timeline/");
-	return url(`/Timeline/?tag=${encodeURIComponent(tag.trim())}`);
+export function getPostUrlBySlug(
+	slug: string,
+	locale: SiteLocale | string = "en",
+): string {
+	return url(localizePath(`/posts/${publicPostSlug(slug)}/`, locale));
 }
 
-export function getCategoryUrl(category: string | null): string {
-	if (
-		!category ||
-		category.trim() === "" ||
-		category.trim().toLowerCase() === i18n(I18nKey.uncategorized).toLowerCase()
-	)
-		return url("/Timeline/?uncategorized=true");
-	return url(`/Timeline/?category=${encodeURIComponent(category.trim())}`);
+export function getTagUrl(
+	tag: string,
+	locale: SiteLocale | string = "en",
+): string {
+	const language = normalizeLocale(locale);
+	if (!tag) return url(localizePath("/Timeline/", language));
+	return url(
+		localizePath(`/tags/${taxonomySlug("tags", tag)}/`, language),
+	);
+}
+
+export function getCategoryUrl(
+	category: string | null,
+	locale: SiteLocale | string = "en",
+): string {
+	const language = normalizeLocale(locale);
+	const name = category?.trim() || i18n(I18nKey.uncategorized, language);
+	return url(localizePath(`/categories/${taxonomySlug("categories", name)}/`, language));
 }
 
 export function getDir(path: string): string {

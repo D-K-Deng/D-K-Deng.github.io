@@ -4,7 +4,7 @@ title: Cerebral Palsy APP Design
 published: 2022-12-18
 description: 'A personalized app designed for caregivers of children with cerebral palsy that boosts motivation through customized training plans, progress-tracking visualizations, and a reward system to support after-class rehabilitation.'
 image: '../../assets/images/cp.png'
-tags: [Html]
+tags: [HTML]
 category: 'Projects'
 draft: false 
 seriesCategory: "Projects"

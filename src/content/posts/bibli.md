@@ -4,7 +4,7 @@ title: Data Visualizations of Chinese Ancient Bibliography
 published: 2024-03-19
 description: 'An interactive data visualization project that explores trends in ancient Chinese bibliography.'
 image: '../../assets/images/bi.png'
-tags: [JavaScript, Html]
+tags: [JavaScript, HTML]
 category: 'Projects'
 draft: false
 seriesCategory: "Projects"
@@ -103,4 +103,3 @@ This project represents a significant stride in unveiling the extensive and comp
 :::important
 Part of the data is simulated, please do not take them as real data
 :::
-

@@ -1,0 +1,14 @@
+---
+import AboutExperience from "@components/AboutExperience.svelte";
+import I18nKey from "@i18n/i18nKey";
+import { i18n } from "@i18n/translation";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+---
+
+<MainGridLayout
+  title={i18n(I18nKey.about, "zh-CN")}
+  description="邓兆文的求学经历、研究与工程项目选集，以及翻唱录音。"
+  lang="zh-CN"
+>
+  <AboutExperience locale="zh-CN" client:load />
+</MainGridLayout>

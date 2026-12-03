@@ -1,6 +1,7 @@
 ---
 import I18nKey from "../../i18n/i18nKey";
 import { i18n } from "../../i18n/translation";
+import { normalizeLocale } from "../../i18n/locale";
 import { getPostSeries } from "../../utils/content-utils";
 import { getPostUrlBySlug } from "../../utils/url-utils";
 import WidgetLayout from "./WidgetLayout.astro";
@@ -12,6 +13,7 @@ interface Props {
   style?: string;
   series: string;
   slug?: string;
+  locale?: string;
 }
 
 const {
@@ -19,8 +21,10 @@ const {
   style,
   series: seriesName,
   slug: currentSlug,
+  locale: requestedLocale = "en",
 } = Astro.props as Props;
-let posts = await getPostSeries(seriesName);
+const locale = normalizeLocale(requestedLocale);
+let posts = await getPostSeries(seriesName, locale);
 posts = posts.sort(
   (a, b) =>
     new Date(b.data.published).getTime() - new Date(a.data.published).getTime(),
@@ -29,12 +33,13 @@ const isCollapsed = posts.length >= 10;
 ---
 
 <WidgetLayout
-  name={i18n(I18nKey.series) + " - " + posts[0].data.series}
-  id="series"
+  name={i18n(I18nKey.series, locale) + " - " + posts[0].data.series}
+  id="series-list"
   isCollapsed={isCollapsed}
   collapsedHeight={COLLAPSED_HEIGHT}
   class={className}
   style={style}
+  {locale}
 >
   <div class="flex flex-col gap-1">
     {
@@ -65,7 +70,7 @@ const isCollapsed = posts.length >= 10;
 
         return (
           <a
-            href={getPostUrlBySlug(post.slug)}
+            href={getPostUrlBySlug(post.slug, locale)}
             aria-label={post.data.title}
             aria-current={isActive ? "page" : undefined}
             class={linkClass}

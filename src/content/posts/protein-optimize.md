@@ -20,7 +20,7 @@ seriesDescription: "Projects exploring core concepts and applications in compute
 
 This project is a tool for easy calculating certain factors of variant forms of specific project sequences. It is a part of the dry lab :computer:, also bioinformatic jobs in DKU iGEM 2023 Competition. 
 
-<font size=4>For **iGEM** details, you can use **[this link](https://2023.igem.wiki/dku/home)** that direct to the iGEM website.
+<font size=4>For **iGEM** details, you can use **[this link](https://2023.igem.wiki/dku/home)** that direct to the iGEM website.</font>
 
 | Instruction Step      |       Explanation       |
 |:----------------------|:-----------------------:|

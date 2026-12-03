@@ -4,6 +4,11 @@
   import Icon from "@iconify/svelte";
   import { getDefaultHue, getHue, setHue } from "@utils/setting-utils";
 
+  export let locale: string = "en";
+  const resetLabel = locale.toLowerCase().replace("_", "-").startsWith("zh")
+    ? "恢复默认"
+    : "Reset to default";
+
   let hue = getHue();
   const defaultHue = getDefaultHue();
 
@@ -26,9 +31,9 @@
             before:w-1 before:h-4 before:rounded-md before:bg-[var(--primary)]
             before:absolute before:-left-3 before:top-[0.33rem]"
     >
-      {i18n(I18nKey.themeColor)}
+      {i18n(I18nKey.themeColor, locale)}
       <button
-        aria-label="Reset to Default"
+        aria-label={resetLabel}
         class="btn-regular w-7 h-7 rounded-md active:scale-90"
         class:opacity-0={hue === defaultHue}
         class:pointer-events-none={hue === defaultHue}
@@ -54,7 +59,7 @@
     class="w-full h-6 px-1 bg-[oklch(0.80_0.10_0)] dark:bg-[oklch(0.70_0.10_0)] rounded select-none"
   >
     <input
-      aria-label={i18n(I18nKey.themeColor)}
+      aria-label={i18n(I18nKey.themeColor, locale)}
       type="range"
       min="0"
       max="360"

@@ -4,6 +4,8 @@ import path from "node:path";
 import { Icon } from "astro-icon/components";
 import I18nKey from "../i18n/i18nKey";
 import { i18n } from "../i18n/translation";
+import { normalizeLocale } from "../i18n/locale";
+import { getSiteCopy } from "../i18n/site-copy";
 import { getDir } from "../utils/url-utils";
 import ImageWrapper from "./misc/ImageWrapper.astro";
 import PostMetadata from "./PostMeta.astro";
@@ -21,6 +23,7 @@ interface Props {
   description: string;
   draft: boolean;
   style: string;
+  locale?: string;
 }
 const {
   entry,
@@ -34,9 +37,12 @@ const {
   description,
   style,
 } = Astro.props;
+const locale = normalizeLocale(Astro.props.locale);
+const copy = getSiteCopy(locale);
 const className = Astro.props.class;
 
 const hasCover = image !== undefined && image !== null && image !== "";
+const contentDirectory = getDir(entry.id).replace(/^zh-cn[\\/]/i, "");
 
 const coverWidth = "28%";
 
@@ -87,6 +93,7 @@ const { remarkPluginFrontmatter } = await entry.render();
       hideTagsForMobile={true}
       hideUpdateDate={true}
       class="mb-4"
+      {locale}
     />
 
     <!-- description -->
@@ -109,6 +116,7 @@ const { remarkPluginFrontmatter } = await entry.render();
               remarkPluginFrontmatter.words === 1
                 ? I18nKey.wordCount
                 : I18nKey.wordsCount,
+              locale,
             )
         }
       </div>
@@ -121,6 +129,7 @@ const { remarkPluginFrontmatter } = await entry.render();
               remarkPluginFrontmatter.minutes === 1
                 ? I18nKey.minuteCount
                 : I18nKey.minutesCount,
+              locale,
             )
         }
       </div>
@@ -147,8 +156,8 @@ const { remarkPluginFrontmatter } = await entry.render();
         </div>
         <ImageWrapper
           src={image}
-          basePath={path.join("content/posts/", getDir(entry.id))}
-          alt="Cover Image of the Post"
+          basePath={path.join("content/posts/", contentDirectory)}
+          alt={copy.postCover}
           class="w-full h-full"
         />
       </a>

@@ -1,22 +1,29 @@
 ---
 import { Icon } from "astro-icon/components";
 import { navBarConfig, siteConfig } from "../config";
-import { LinkPresets } from "../constants/link-presets";
+import { getLinkPresets } from "../constants/link-presets";
+import { localizePath, normalizeLocale } from "../i18n/locale";
+import { getSiteCopy } from "../i18n/site-copy";
 import { LinkPreset, type NavBarLink } from "../types/config";
 import { url } from "../utils/url-utils";
+import LanguageSwitch from "./LanguageSwitch.astro";
 import LightDarkSwitch from "./LightDarkSwitch.svelte";
 import Search from "./Search.svelte";
 import DisplaySettings from "./widget/DisplaySettings.svelte";
 import NavMenuPanel from "./widget/NavMenuPanel.astro";
+import AboutNavLabel from "./about/AboutNavLabel.astro";
 
 const className = Astro.props.class;
+const locale = normalizeLocale(Astro.props.locale);
+const copy = getSiteCopy(locale);
+const linkPresets = getLinkPresets(locale);
 
-let links: NavBarLink[] = navBarConfig.links.map(
-	(item: NavBarLink | LinkPreset): NavBarLink => {
+const links: (NavBarLink & { aboutLabel?: string })[] = navBarConfig.links.map(
+	(item: NavBarLink | LinkPreset) => {
 		if (typeof item === "number") {
-			return LinkPresets[item];
+			return linkPresets[item];
 		}
-		return item;
+		return locale === "zh-CN" && item.name === "GitHub" ? { ...item, aboutLabel: "代码主页" } : item;
 	},
 );
 ---
@@ -25,20 +32,20 @@ let links: NavBarLink[] = navBarConfig.links.map(
     <div class:list={[
         className,
         "card-base !overflow-visible max-w-[var(--page-width)] h-[4.5rem] !rounded-t-none mx-auto flex items-center justify-between px-4"]}>
-        <a href={url('/')} class="btn-plain scale-animation rounded-lg h-[3.25rem] px-5 font-bold active:scale-95">
+        <a href={url(localizePath('/', locale))} data-nav-id="home" class="btn-plain scale-animation rounded-lg h-[3.25rem] px-5 md:px-3 lg:px-5 font-bold active:scale-95">
             <div class="flex flex-row text-[var(--primary)] items-center text-md">
                 <Icon name="material-symbols:home-outline-rounded" class="text-[1.75rem] mb-1 mr-2" />
-                {siteConfig.title}
+                <AboutNavLabel label={siteConfig.title} aboutLabel={locale === "zh-CN" ? "邓兆文" : undefined} />
             </div>
         </a>
         <div class="hidden md:flex">
             {links.map((l) => {
-                return <a aria-label={l.name} href={l.external ? l.url : url(l.url)} target={l.external ? "_blank" : null}
-                          data-swup-preload={!l.external && l.name === "About" ? true : undefined}
-                          class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"
+                return <a aria-label={l.aboutLabel ? undefined : l.name} data-nav-id={l.id} href={l.external ? l.url : url(l.url)} target={l.external ? "_blank" : null}
+                          data-swup-preload={!l.external && l.id === "about" ? true : undefined}
+                          class="btn-plain scale-animation rounded-lg h-11 font-bold px-3 lg:px-5 active:scale-95"
                 >
                     <div class="flex items-center">
-                        {l.name}
+                        <AboutNavLabel label={l.name} aboutLabel={l.aboutLabel} />
                         {l.external && <Icon name="fa6-solid:arrow-up-right-from-square" class="text-[0.875rem] transition -translate-y-[1px] ml-1 text-black/[0.2] dark:text-white/[0.2]"></Icon>}
                     </div>
                 </a>;
@@ -46,19 +53,20 @@ let links: NavBarLink[] = navBarConfig.links.map(
         </div>
         <div class="flex">
             <!--<SearchPanel client:load>-->
-            <Search client:only="svelte"></Search>
+            <Search locale={locale} client:only="svelte"></Search>
             {!siteConfig.themeColor.fixed && (
-                    <button aria-label="Display Settings" class="btn-plain scale-animation rounded-lg h-11 w-11 active:scale-90" id="display-settings-switch">
+                    <button aria-label={copy.displaySettings} class="btn-plain scale-animation rounded-lg h-11 w-11 active:scale-90" id="display-settings-switch">
                         <Icon name="material-symbols:palette-outline" class="text-[1.25rem]"></Icon>
                     </button>
             )}
-            <LightDarkSwitch client:only="svelte"></LightDarkSwitch>
-            <button aria-label="Menu" name="Nav Menu" class="btn-plain scale-animation rounded-lg w-11 h-11 active:scale-90 md:!hidden" id="nav-menu-switch">
+            <LanguageSwitch {locale} hasTranslation={Astro.props.hasTranslation} />
+            <LightDarkSwitch locale={locale} client:only="svelte"></LightDarkSwitch>
+            <button aria-label={copy.menu} name="Nav Menu" class="btn-plain scale-animation rounded-lg w-11 h-11 active:scale-90 md:!hidden" id="nav-menu-switch">
                 <Icon name="material-symbols:menu-rounded" class="text-[1.25rem]"></Icon>
             </button>
         </div>
         <NavMenuPanel links={links}></NavMenuPanel>
-        <DisplaySettings client:only="svelte"></DisplaySettings>
+        <DisplaySettings locale={locale} client:only="svelte"></DisplaySettings>
     </div>
 </div>
 
@@ -86,40 +94,8 @@ function loadButtonScript() {
 }
 
 loadButtonScript();
+document.addEventListener("astro:page-load", loadButtonScript);
+document.addEventListener("swup:visit:start", () => {
+    document.getElementById("nav-menu-panel")?.classList.add("float-panel-closed");
+});
 </script>
-
-{import.meta.env.PROD && <script is:inline define:vars={{scriptUrl: url('/pagefind/pagefind.js')}}>
-async function loadPagefind() {
-    try {
-        const response = await fetch(scriptUrl, { method: 'HEAD' });
-        if (!response.ok) {
-            throw new Error(`Pagefind script not found: ${response.status}`);
-        }
-
-        const pagefind = await import(scriptUrl);
-
-        await pagefind.options({
-            excerptLength: 20
-        });
-
-        window.pagefind = pagefind;
-
-        document.dispatchEvent(new CustomEvent('pagefindready'));
-        console.log('Pagefind loaded and initialized successfully, event dispatched.');
-    } catch (error) {
-        console.error('Failed to load Pagefind:', error);
-        window.pagefind = {
-            search: () => Promise.resolve({ results: [] }),
-            options: () => Promise.resolve(),
-        };
-        document.dispatchEvent(new CustomEvent('pagefindloaderror'));
-        console.log('Pagefind load error, event dispatched.');
-    }
-}
-
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', loadPagefind);
-} else {
-    loadPagefind();
-}
-</script>}

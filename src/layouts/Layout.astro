@@ -5,6 +5,7 @@ import "@fontsource/roboto/700.css";
 
 import ConfigCarrier from "@components/ConfigCarrier.astro";
 import PageLoader from "@components/PageLoader.astro";
+import MusicPlayer from "@components/MusicPlayer.svelte";
 import { profileConfig, siteConfig } from "@/config";
 import {
   AUTO_MODE,
@@ -13,15 +14,21 @@ import {
   BANNER_HEIGHT_HOME,
   DARK_MODE,
   DEFAULT_THEME,
-  LIGHT_MODE,
   PAGE_WIDTH,
 } from "../constants/constants";
 import { defaultFavicons } from "../constants/icon";
+import {
+  LOCALE_STORAGE_KEY,
+  localizePath,
+  normalizeLocale,
+  stripLocalePrefix,
+} from "../i18n/locale";
 import type { Favicon } from "../types/config";
 import { pathsEqual, url } from "../utils/url-utils";
 import "katex/dist/katex.css";
 
 interface Props {
+  hasTranslation: boolean;
   title?: string;
   banner?: string;
   description?: string;
@@ -29,12 +36,15 @@ interface Props {
   setOGTypeArticle?: boolean;
 }
 
-let { title, banner, description, lang, setOGTypeArticle } = Astro.props;
+let { title, banner, description, lang, setOGTypeArticle, hasTranslation } = Astro.props;
+const locale = normalizeLocale(lang || siteConfig.lang);
 
 // apply a class to the body element to decide the height of the banner, only used for initial page load
 // Swup can update the body for each page visit, but it's after the page transition, causing a delay for banner height change
 // so use Swup hooks instead to change the height immediately when a link is clicked
-const isHomePage = pathsEqual(Astro.url.pathname, url("/"));
+const pagePath = stripLocalePrefix(Astro.url.pathname, import.meta.env.BASE_URL);
+const isHomePage = pathsEqual(pagePath, url("/"));
+const isAboutPage = pathsEqual(pagePath, url("/about/"));
 
 // defines global css variables
 // why doing this in Layout instead of GlobalStyles: https://github.com/withastro/astro/issues/6728#issuecomment-1502203757
@@ -48,21 +58,29 @@ banner = siteConfig.banner.src;
 
 const enableBanner = siteConfig.banner.enable;
 
+const isChineseAbout = isAboutPage && locale === "zh-CN";
+const siteTitle = isChineseAbout ? "邓兆文" : siteConfig.title;
 let pageTitle: string;
 if (title) {
-  pageTitle = `${title} - ${siteConfig.title}`;
+  pageTitle = `${title} - ${siteTitle}`;
 } else {
-  pageTitle = `${siteConfig.title} - ${siteConfig.subtitle}`;
+  pageTitle = `${siteConfig.title} - ${locale === "zh-CN" ? "个人网站" : siteConfig.subtitle}`;
 }
 
 const favicons: Favicon[] =
   siteConfig.favicon.length > 0 ? siteConfig.favicon : defaultFavicons;
 
 // const siteLang = siteConfig.lang.replace('_', '-')
-if (!lang) {
-  lang = `${siteConfig.lang}`;
-}
-const siteLang = lang.replace("_", "-");
+const siteLang = locale;
+const canonicalRoute = Astro.url.pathname;
+const englishLocalePath = localizePath(canonicalRoute, "en", import.meta.env.BASE_URL);
+const chineseLocalePath = localizePath(canonicalRoute, "zh-CN", import.meta.env.BASE_URL);
+const absoluteBase = Astro.site ?? new URL(Astro.url.origin);
+const englishAlternate = new URL(englishLocalePath, absoluteBase).toString();
+const chineseAlternate = new URL(chineseLocalePath, absoluteBase).toString();
+const canonicalAbsolute = locale === "zh-CN" ? chineseAlternate : englishAlternate;
+const rssPath = localizePath("/rss.xml", locale, import.meta.env.BASE_URL);
+const rssAbsolute = new URL(rssPath, absoluteBase).toString();
 
 const bannerOffsetByPosition = {
   top: `${BANNER_HEIGHT_EXTEND}vh`,
@@ -76,18 +94,48 @@ const bannerOffset =
 <!doctype html>
 <html
   lang={siteLang}
-  class="bg-[var(--page-bg)] transition text-[14px] md:text-[16px]"
+  data-locale={locale}
+  data-pagefind-filter={`language:${siteLang}`}
+  class:list={["bg-[var(--page-bg)] transition text-[14px] md:text-[16px]", { "about-page-active": isAboutPage }]}
   data-overlayscrollbars-initialize
 >
   <head>
+    {(locale === "en" || hasTranslation) && <link rel="alternate" hreflang="en" href={englishAlternate} />}
+    {(locale === "zh-CN" || hasTranslation) && <link rel="alternate" hreflang="zh-CN" href={chineseAlternate} />}
+    <link rel="alternate" hreflang="x-default" href={hasTranslation ? englishAlternate : canonicalAbsolute} />
+    <script
+      is:inline
+      define:vars={{
+        localeStorageKey: LOCALE_STORAGE_KEY,
+      }}
+    >
+      // Unprefixed addresses start in English. A /zh-cn/ deep link is explicit.
+      const followSavedLanguage = () => {
+        if (document.documentElement.dataset.locale !== "en") return;
+        const translation = document.head.querySelector('link[hreflang="zh-CN"]');
+        if (!translation) return;
+        let saved;
+        try { saved = localStorage.getItem(localeStorageKey); }
+        catch { return; }
+        if (!/^zh(?:[-_]cn)?$/i.test(saved || "")) return;
+        const next = new URL(location.href);
+        next.pathname = new URL(translation.href).pathname;
+        location.replace(next.href);
+      };
+      followSavedLanguage();
+      // A restored English document can predate the user's manual choice.
+      window.addEventListener("pageshow", event => {
+        if (event.persisted) followSavedLanguage();
+      });
+    </script>
     <title>{pageTitle}</title>
 
     <meta charset="UTF-8" />
     <meta name="description" content={description || pageTitle} />
-    <meta name="author" content={profileConfig.name} />
+    <meta name="author" content={isChineseAbout ? siteTitle : profileConfig.name} />
 
-    <meta property="og:site_name" content={siteConfig.title} />
-    <meta property="og:url" content={Astro.url} />
+    <meta property="og:site_name" content={siteTitle} />
+    <meta property="og:url" content={canonicalAbsolute} />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={description || pageTitle} />
     {
@@ -99,12 +147,18 @@ const bannerOffset =
     }
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta property="twitter:url" content={Astro.url} />
+    <meta property="twitter:url" content={canonicalAbsolute} />
     <meta name="twitter:title" content={pageTitle} />
     <meta name="twitter:description" content={description || pageTitle} />
 
     <meta name="viewport" content="width=device-width" />
     <meta name="generator" content={Astro.generator} />
+    <link rel="canonical" href={canonicalAbsolute} />
+    <meta property="og:locale" content={locale === "zh-CN" ? "zh_CN" : "en_US"} />
+    {hasTranslation && <meta
+      property="og:locale:alternate"
+      content={locale === "zh-CN" ? "en_US" : "zh_CN"}
+    />}
     {
       favicons.map((favicon) => (
         <link
@@ -121,7 +175,6 @@ const bannerOffset =
       is:inline
       define:vars={{
         DEFAULT_THEME,
-        LIGHT_MODE,
         DARK_MODE,
         AUTO_MODE,
         BANNER_HEIGHT_EXTEND,
@@ -131,20 +184,8 @@ const bannerOffset =
     >
       // Load the theme from local storage
       const theme = localStorage.getItem("theme") || DEFAULT_THEME;
-      switch (theme) {
-        case LIGHT_MODE:
-          document.documentElement.classList.remove("dark");
-          break;
-        case DARK_MODE:
-          document.documentElement.classList.add("dark");
-          break;
-        case AUTO_MODE:
-          if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
-            document.documentElement.classList.add("dark");
-          } else {
-            document.documentElement.classList.remove("dark");
-          }
-      }
+      document.documentElement.classList.toggle("dark", theme === DARK_MODE ||
+        (theme === AUTO_MODE && window.matchMedia("(prefers-color-scheme: dark)").matches));
 
       // Load the hue from local storage
       const hue = localStorage.getItem("hue") || configHue;
@@ -161,17 +202,20 @@ const bannerOffset =
       );
     </script>
     <script is:inline>
-      // Reveal the boot loader only when the initial load takes long enough to
-      // notice. Fast visits finish before the delayed CSS animation begins.
-      document.documentElement.classList.add("site-booting");
-      const finishInitialLoad = () => {
-        window.setTimeout(() => {
-          document.documentElement.classList.remove("site-booting");
-        }, 80);
-      };
-      if (document.readyState === "complete") finishInitialLoad();
-      else window.addEventListener("load", finishInitialLoad, { once: true });
-      window.setTimeout(finishInitialLoad, 12000);
+      (() => {
+        if (document.documentElement.classList.contains("about-page-active")) return;
+        // Reveal the boot loader only when the initial load takes long enough to
+        // notice. Fast visits finish before the delayed CSS animation begins.
+        document.documentElement.classList.add("site-booting");
+        const finishInitialLoad = () => {
+          window.setTimeout(() => {
+            document.documentElement.classList.remove("site-booting");
+          }, 80);
+        };
+        if (document.readyState === "complete") finishInitialLoad();
+        else window.addEventListener("load", finishInitialLoad, { once: true });
+        window.setTimeout(finishInitialLoad, 12000);
+      })();
     </script>
     <style
       define:vars={{
@@ -187,7 +231,7 @@ const bannerOffset =
       rel="alternate"
       type="application/rss+xml"
       title={profileConfig.name}
-      href={`${Astro.site}rss.xml`}
+      href={rssAbsolute}
     />
   </head>
   <body
@@ -195,9 +239,12 @@ const bannerOffset =
     class:list={[{ "lg:is-home": isHomePage, "enable-banner": enableBanner }]}
     data-overlayscrollbars-initialize
   >
-    <PageLoader />
-    <ConfigCarrier />
-    <slot />
+    <div id="locale-shell" style="display: contents">
+      <PageLoader locale={locale} />
+      <ConfigCarrier />
+      <slot />
+    </div>
+    <MusicPlayer zh={locale === "zh-CN"} client:load />
 
     <!-- increase the page height during page transition to prevent the scrolling animation from jumping -->
     <div id="page-height-extend" class="hidden h-[300vh]"></div>
@@ -213,6 +260,27 @@ const bannerOffset =
     "banner-height": `${BANNER_HEIGHT}vh`,
   }}
 >
+  html[lang="zh-CN"],
+  html[lang="zh-CN"] body,
+  html[lang="zh-CN"] button,
+  html[lang="zh-CN"] input {
+    font-family:
+      Roboto, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
+      "Source Han Sans SC", system-ui, sans-serif;
+  }
+
+  .i18n-only-zh {
+    display: none;
+  }
+
+  html[lang="zh-CN"] .i18n-only-en {
+    display: none;
+  }
+
+  html[lang="zh-CN"] .i18n-only-zh {
+    display: initial;
+  }
+
   @tailwind components;
   @layer components {
     .enable-banner.is-home #banner-wrapper {
@@ -252,12 +320,13 @@ const bannerOffset =
     // ClickScrollPlugin
   } from "overlayscrollbars";
   import {
+    applyThemeToDocument,
     getHue,
     getStoredTheme,
     setHue,
-    setTheme,
   } from "../utils/setting-utils";
   import { pathsEqual, url } from "../utils/url-utils";
+  import { localeFromPath, normalizeLocale, stripLocalePrefix } from "../i18n/locale";
   import {
     BANNER_HEIGHT,
     BANNER_HEIGHT_HOME,
@@ -337,11 +406,17 @@ function disableAnimation() {
     if (!loader) return;
 
     const targetPath = new URL(targetUrl, window.location.href).pathname;
+    const canonicalTargetPath = stripLocalePrefix(
+      targetPath,
+      import.meta.env.BASE_URL,
+    );
+    if (pathsEqual(canonicalTargetPath, url("/about/"))) {
+      hidePageLoader(true);
+      return;
+    }
     const heading = loader.querySelector("#page-loader-message");
     if (heading) {
-      heading.textContent = pathsEqual(targetPath, url("/about/"))
-        ? "Setting the About story in motion"
-        : "Preparing the next page";
+      heading.textContent = loader.dataset.messageNext || "Preparing the next page";
     }
 
     // Do not flash the overlay for transitions that finish almost instantly.
@@ -401,7 +476,11 @@ function disableAnimation() {
   }
 
   document.querySelectorAll<HTMLAnchorElement>("a[href]").forEach((link) => {
-    if (!pathsEqual(new URL(link.href, window.location.href).pathname, url("/about/"))) {
+    const targetPath = stripLocalePrefix(
+      new URL(link.href, window.location.href).pathname,
+      import.meta.env.BASE_URL,
+    );
+    if (!pathsEqual(targetPath, url("/about/"))) {
       return;
     }
     link.addEventListener("pointerenter", warmAboutRenderer, { once: true });
@@ -422,7 +501,7 @@ function disableAnimation() {
           return;
         }
       }
-      panelDom!.classList.add("float-panel-closed");
+      panelDom?.classList.add("float-panel-closed");
     });
   }
   setClickOutsideToClose("display-setting", [
@@ -438,11 +517,6 @@ function disableAnimation() {
     "search-bar",
     "search-switch",
   ]);
-
-  function loadTheme() {
-    const theme = getStoredTheme();
-    setTheme(theme);
-  }
 
   function loadHue() {
     setHue(getHue());
@@ -486,7 +560,12 @@ function disableAnimation() {
 
       const container = document.createElement("div");
       container.className = "katex-display-container";
-      container.setAttribute("aria-label", "scrollable container for formulas");
+      container.setAttribute(
+        "aria-label",
+        document.documentElement.lang.toLowerCase().startsWith("zh")
+          ? "可横向滚动的公式"
+          : "Scrollable formula container",
+      );
 
       element.parentNode.insertBefore(container, element);
       container.appendChild(element);
@@ -534,14 +613,17 @@ function disableAnimation() {
     const targetPath = new URL(targetUrl, window.location.href).pathname;
     document.documentElement.classList.toggle(
       "about-page-active",
-      pathsEqual(targetPath, url("/about/")),
+      pathsEqual(
+        stripLocalePrefix(targetPath, import.meta.env.BASE_URL),
+        url("/about/"),
+      ),
     );
+    applyThemeToDocument(getStoredTheme());
   }
 
   function init() {
     // disableAnimation()()		// TODO
     syncAboutPageState(window.location.href);
-    loadTheme();
     loadHue();
     initCustomScrollbar();
     showBanner();
@@ -584,7 +666,12 @@ function disableAnimation() {
       }
     });
     window.swup.hooks.on("content:replace", initCustomScrollbar);
-    window.swup.hooks.on("visit:start", (visit: { to: { url: string } }) => {
+    window.swup.hooks.on("visit:start", (visit: { to: { url: string }; containers: string[] }) => {
+      const destination = new URL(visit.to.url, window.location.href);
+      if (localeFromPath(destination.pathname, import.meta.env.BASE_URL) !== normalizeLocale(document.documentElement.lang)) {
+        // The navbar, search, sidebar and mobile footer all have localized markup.
+        visit.containers = ["#locale-shell"];
+      }
       // The navbar lives outside Swup's replacement container, so its About-only
       // appearance must follow the destination instead of the outgoing component.
       syncAboutPageState(visit.to.url);
@@ -592,7 +679,11 @@ function disableAnimation() {
 
       // change banner height immediately when a link is clicked
       const bodyElement = document.querySelector("body");
-      if (pathsEqual(visit.to.url, url("/"))) {
+      const targetPath = stripLocalePrefix(
+        new URL(visit.to.url, window.location.href).pathname,
+        import.meta.env.BASE_URL,
+      );
+      if (pathsEqual(targetPath, url("/"))) {
         bodyElement!.classList.add("lg:is-home");
       } else {
         bodyElement!.classList.remove("lg:is-home");
@@ -610,8 +701,18 @@ function disableAnimation() {
         toc.classList.add("toc-not-ready");
       }
     });
-    window.swup.hooks.on("page:view", () => {
+    window.swup.hooks.before("content:replace", (visit: { to: { document: Document } }) => {
+      const language = visit.to.document.documentElement.lang;
+      document.documentElement.lang = language;
+      document.documentElement.dataset.locale = language;
+      document.documentElement.dataset.pagefindFilter = `language:${language}`;
+    });
+    window.swup.hooks.on("page:view", (visit: { containers: string[] }) => {
       syncAboutPageState(window.location.href);
+      if (visit.containers.includes("#locale-shell")) {
+        showBanner();
+        scrollFunction();
+      }
 
       // hide the temp high element when the transition is done
       const heightExtend = document.getElementById("page-height-extend");
@@ -641,10 +742,10 @@ function disableAnimation() {
     document.addEventListener("swup:enable", setup);
   }
 
-  let backToTopBtn = document.getElementById("back-to-top-btn");
-  let toc = document.getElementById("toc-wrapper");
-  let navbar = document.getElementById("navbar-wrapper");
   function scrollFunction() {
+    const backToTopBtn = document.getElementById("back-to-top-btn");
+    const toc = document.getElementById("toc-wrapper");
+    const navbar = document.getElementById("navbar-wrapper");
     let bannerHeight = window.innerHeight * (BANNER_HEIGHT / 100);
 
     if (backToTopBtn) {
@@ -717,6 +818,9 @@ function disableAnimation() {
   let pswp = import("photoswipe");
 
   function createPhotoSwipe() {
+    const isChinesePage = document.documentElement.lang
+      .toLowerCase()
+      .startsWith("zh");
     lightbox = new PhotoSwipeLightbox({
       gallery: ".custom-md img, #post-cover img",
       pswpModule: () => pswp,
@@ -731,6 +835,9 @@ function disableAnimation() {
       imageClickAction: "close",
       tapAction: "close",
       doubleTapAction: "zoom",
+      closeTitle: isChinesePage ? "关闭" : "Close",
+      zoomTitle: isChinesePage ? "缩放" : "Zoom",
+      errorMsg: isChinesePage ? "图片无法加载" : "The image cannot be loaded",
     });
 
     lightbox.addFilter("domItemData", (itemData, element) => {

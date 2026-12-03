@@ -2,6 +2,8 @@
 import { Icon } from "astro-icon/components";
 import I18nKey from "../i18n/i18nKey";
 import { i18n } from "../i18n/translation";
+import { normalizeLocale } from "../i18n/locale";
+import { getSiteCopy } from "../i18n/site-copy";
 import { formatDateToYYYYMMDD } from "../utils/date-utils";
 import { getCategoryUrl, getTagUrl } from "../utils/url-utils";
 
@@ -13,6 +15,7 @@ interface Props {
   category: string | null;
   hideTagsForMobile?: boolean;
   hideUpdateDate?: boolean;
+  locale?: string;
 }
 const {
   published,
@@ -23,6 +26,8 @@ const {
   hideUpdateDate = false,
 } = Astro.props;
 const className = Astro.props.class;
+const locale = normalizeLocale(Astro.props.locale);
+const copy = getSiteCopy(locale);
 ---
 
 <div
@@ -68,12 +73,12 @@ const className = Astro.props.class;
     </div>
     <div class="flex flex-row flex-nowrap items-center">
       <a
-        href={getCategoryUrl(category)}
-        aria-label={`View all posts in the ${category} category`}
+        href={getCategoryUrl(category, locale)}
+        aria-label={copy.viewCategory(category || i18n(I18nKey.uncategorized, locale))}
         class="link-lg transition text-50 text-sm font-medium
                             hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"
       >
-        {category || i18n(I18nKey.uncategorized)}
+        {category || i18n(I18nKey.uncategorized, locale)}
       </a>
     </div>
   </div>
@@ -103,8 +108,8 @@ const className = Astro.props.class;
                 /
               </div>
               <a
-                href={getTagUrl(tag)}
-                aria-label={`View all posts with the ${tag.trim()} tag`}
+                href={getTagUrl(tag, locale)}
+                aria-label={copy.viewTag(tag.trim())}
                 class="link-lg transition text-50 text-sm font-medium
              hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"
               >
@@ -116,7 +121,7 @@ const className = Astro.props.class;
       {
         !(tags && tags.length > 0) && (
           <div class="transition text-50 text-sm font-medium">
-            {i18n(I18nKey.noTags)}
+            {i18n(I18nKey.noTags, locale)}
           </div>
         )
       }

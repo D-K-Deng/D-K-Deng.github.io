@@ -4,7 +4,7 @@ title: "PwnGPT Pipeline: LLM-Guided Reverse Engineering and Exploit Iteration"
 published: 2026-03-18
 description: 'An LLM-assisted reverse engineering pipeline that analyzes binaries, generates exploit attempts, verifies them automatically, and iterates through reflection, tool use, and repair.'
 image: ''
-tags: [Python, Security, Reverse Engineering]
+tags: [Python, Security, Rev Eng]
 category: 'Projects'
 draft: false
 seriesCategory: "Projects"

@@ -1,6 +1,7 @@
 ---
 import type { MarkdownHeading } from "astro";
 import { siteConfig } from "../../config";
+import { stripLocalePrefix } from "../../i18n/locale";
 
 interface Props {
   class?: string;
@@ -16,7 +17,11 @@ for (const heading of headings) {
 
 const className = Astro.props.class;
 
-const isPostsRoute = Astro.url.pathname.startsWith("/posts/");
+const canonicalPath = stripLocalePrefix(
+  Astro.url.pathname,
+  import.meta.env.BASE_URL,
+);
+const isPostsRoute = canonicalPath.startsWith("/posts/");
 
 const removeTailingHash = (text: string) => {
   let lastIndexOfHash = text.lastIndexOf("#");

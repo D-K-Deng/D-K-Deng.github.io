@@ -1,5 +1,8 @@
 ---
 import { Icon } from "astro-icon/components";
+import { getSiteCopy } from "../../i18n/site-copy";
+
+const copy = getSiteCopy(Astro.props.locale);
 ---
 
 <!-- There can't be a filter on parent element, or it will break `fixed` -->
@@ -9,7 +12,7 @@ import { Icon } from "astro-icon/components";
     class="back-to-top-btn hide flex items-center rounded-2xl overflow-hidden transition"
     onclick="backToTop()"
   >
-    <button aria-label="Back to Top" class="btn-card h-[3.75rem] w-[3.75rem]">
+    <button aria-label={copy.backToTop} class="btn-card h-[3.75rem] w-[3.75rem]">
       <Icon name="material-symbols:keyboard-arrow-up-rounded" class="mx-auto" />
     </button>
   </div>

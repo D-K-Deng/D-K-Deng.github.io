@@ -1,33 +1,61 @@
+<script context="module" lang="ts">
+  import { url } from "@utils/url-utils.ts";
+  import type { SearchResult } from "@/global";
+
+  type SearchIndex = {
+    search: (query: string) => Promise<{
+      results: Array<{ data: () => Promise<SearchResult> }>;
+    }>;
+  };
+  const indexes = new Map<string, Promise<SearchIndex>>();
+
+  function getIndex(language: string) {
+    let index = indexes.get(language);
+    if (!index) {
+      // Pagefind keeps its first language for the lifetime of the module.
+      const src = url("/pagefind/pagefind.js") + "?lang=" + language;
+      index = import(/* @vite-ignore */ src).then(async (pagefind) => {
+        await pagefind.options({ language, excerptLength: 20 });
+        return pagefind as SearchIndex;
+      });
+      indexes.set(language, index);
+    }
+    return index;
+  }
+</script>
+
 <script lang="ts">
   import I18nKey from "@i18n/i18nKey";
   import { i18n } from "@i18n/translation";
+  import { localizePath } from "@i18n/locale";
   import Icon from "@iconify/svelte";
-  import { url } from "@utils/url-utils.ts";
   import { onMount } from "svelte";
-  import type { SearchResult } from "@/global";
 
-  let keywordDesktop = "";
-  let keywordMobile = "";
+  export let locale: string = "en";
+  const isZh = locale.toLowerCase().replace("_", "-").startsWith("zh");
+
+  let keyword = "";
   let result: SearchResult[] = [];
-  let isSearching = false;
-  let pagefindLoaded = false;
-  let initialized = false;
+  let searchRequestId = 0;
 
   const fakeResult: SearchResult[] = [
     {
-      url: url("/"),
+      url: url(localizePath("/", locale)),
       meta: {
-        title: "This Is a Fake Search Result",
+        title: isZh ? "这是开发环境中的模拟搜索结果" : "This Is a Fake Search Result",
       },
-      excerpt:
-        "Because the search cannot work in the <mark>dev</mark> environment.",
+      excerpt: isZh
+        ? "搜索索引不会在 <mark>dev</mark> 环境中生成。"
+        : "Because the search cannot work in the <mark>dev</mark> environment.",
     },
     {
-      url: url("/"),
+      url: url(localizePath("/", locale)),
       meta: {
-        title: "If You Want to Test the Search",
+        title: isZh ? "如需测试搜索" : "If You Want to Test the Search",
       },
-      excerpt: "Try running <mark>npm build && npm preview</mark> instead.",
+      excerpt: isZh
+        ? "请运行 <mark>npm build && npm preview</mark>。"
+        : "Try running <mark>npm build && npm preview</mark> instead.",
     },
   ];
 
@@ -47,95 +75,41 @@
     }
   };
 
-  const search = async (keyword: string, isDesktop: boolean): Promise<void> => {
-    if (!keyword) {
+  const search = async (query: string, isDesktop: boolean): Promise<void> => {
+    const requestId = ++searchRequestId;
+    keyword = query;
+    if (!query.trim()) {
       setPanelVisibility(false, isDesktop);
       result = [];
       return;
     }
 
-    if (!initialized) {
-      return;
-    }
-
-    isSearching = true;
-
     try {
-      let searchResults: SearchResult[] = [];
-
-      if (import.meta.env.PROD && pagefindLoaded && window.pagefind) {
-        const response = await window.pagefind.search(keyword);
+      let searchResults = fakeResult;
+      if (import.meta.env.PROD) {
+        const index = await getIndex(locale.toLowerCase());
+        const response = await index.search(query);
         searchResults = await Promise.all(
           response.results.map((item) => item.data()),
         );
-      } else if (import.meta.env.DEV) {
-        searchResults = fakeResult;
-      } else {
-        searchResults = [];
-        console.error("Pagefind is not available in production environment.");
       }
 
+      if (requestId !== searchRequestId) return;
       result = searchResults;
       setPanelVisibility(result.length > 0, isDesktop);
     } catch (error) {
+      if (requestId !== searchRequestId) return;
       console.error("Search error:", error);
       result = [];
       setPanelVisibility(false, isDesktop);
-    } finally {
-      isSearching = false;
     }
   };
 
   onMount(() => {
-    const initializeSearch = () => {
-      initialized = true;
-      pagefindLoaded =
-        typeof window !== "undefined" &&
-        !!window.pagefind &&
-        typeof window.pagefind.search === "function";
-      console.log("Pagefind status on init:", pagefindLoaded);
-      if (keywordDesktop) search(keywordDesktop, true);
-      if (keywordMobile) search(keywordMobile, false);
-    };
-
-    if (import.meta.env.DEV) {
-      console.log(
-        "Pagefind is not available in development mode. Using mock data.",
-      );
-      initializeSearch();
-    } else {
-      document.addEventListener("pagefindready", () => {
-        console.log("Pagefind ready event received.");
-        initializeSearch();
-      });
-      document.addEventListener("pagefindloaderror", () => {
-        console.warn(
-          "Pagefind load error event received. Search functionality will be limited.",
-        );
-        initializeSearch(); // Initialize with pagefindLoaded as false
-      });
-
-      // Fallback in case events are not caught or pagefind is already loaded by the time this script runs
-      setTimeout(() => {
-        if (!initialized) {
-          console.log("Fallback: Initializing search after timeout.");
-          initializeSearch();
-        }
-      }, 2000); // Adjust timeout as needed
-    }
+    const reset = () => { void search("", true); };
+    document.addEventListener("swup:visit:start", reset);
+    return () => document.removeEventListener("swup:visit:start", reset);
   });
-
-  $: if (initialized && keywordDesktop) {
-    (async () => {
-      await search(keywordDesktop, true);
-    })();
-  }
-
-  $: if (initialized && keywordMobile) {
-    (async () => {
-      await search(keywordMobile, false);
-    })();
-  }
 </script>
 
 <!-- search bar for desktop view -->
@@ -151,9 +125,10 @@
     class="absolute text-[1.25rem] pointer-events-none ml-3 transition my-auto text-black/30 dark:text-white/30"
   ></Icon>
   <input
-    placeholder={i18n(I18nKey.search)}
-    bind:value={keywordDesktop}
-    on:focus={() => search(keywordDesktop, true)}
+    placeholder={i18n(I18nKey.search, locale)}
+    value={keyword}
+    on:input={(event) => search(event.currentTarget.value, true)}
+    on:focus={() => search(keyword, true)}
     class="transition-all pl-10 text-sm bg-transparent outline-0
          h-full w-40 active:w-60 focus:w-60 text-black/50 dark:text-white/50"
   />
@@ -162,7 +137,7 @@
 <!-- toggle btn for phone/tablet view -->
 <button
   on:click={togglePanel}
-  aria-label="Search Panel"
+  aria-label={i18n(I18nKey.search, locale)}
   id="search-switch"
   class="btn-plain scale-animation lg:!hidden rounded-lg w-11 h-11 active:scale-90"
 >
@@ -188,8 +163,9 @@ top-20 left-4 md:left-[unset] right-4 shadow-2xl rounded-2xl p-2"
       class="absolute text-[1.25rem] pointer-events-none ml-3 transition my-auto text-black/30 dark:text-white/30"
     ></Icon>
     <input
-      placeholder="Search"
-      bind:value={keywordMobile}
+      placeholder={i18n(I18nKey.search, locale)}
+      value={keyword}
+      on:input={(event) => search(event.currentTarget.value, false)}
       class="pl-10 absolute inset-0 text-sm bg-transparent outline-0
                focus:w-60 text-black/50 dark:text-white/50"
     />

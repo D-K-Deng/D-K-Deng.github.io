@@ -1,0 +1,9 @@
+---
+import TaxonomyPage from "@components/pages/TaxonomyPage.astro";
+import { getTaxonomyPaths } from "@utils/content-utils";
+
+export function getStaticPaths() {
+  return getTaxonomyPaths("en");
+}
+---
+<TaxonomyPage locale="en" {...Astro.props} />

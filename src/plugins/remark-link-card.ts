@@ -323,7 +323,9 @@ async function getData(bare: BareLink, opts: Options): Promise<Data | null> {
 		const d = new Date(meta.ogDate);
 		if (!isNaN(d.getTime())) data.date = d.toISOString();
 	}
-	data.faviconSrc = await getFaviconUrl(bare.url.hostname, opts);
+	data.faviconSrc = meta.favicon
+		? await getImageUrl(new URL(meta.favicon, bare.url).href, opts)
+		: await getFaviconUrl(bare.url.hostname, opts);
 	if (meta.ogImage?.[0]?.url) {
 		data.thumbnailSrc = await getImageUrl(meta.ogImage[0].url, opts);
 		data.hasThumbnail = true;
@@ -337,13 +339,16 @@ async function getData(bare: BareLink, opts: Options): Promise<Data | null> {
 function generateNode(data: Data, opts: Options): Text {
 	const aProps: any = {
 		class: "link-card",
+		href: data.url,
+		target: "_blank",
+		rel: "noopener noreferrer",
 		style: "cursor:pointer",
 		onclick: `
 (async () => {
   try {
     await navigator.clipboard.writeText(${JSON.stringify(data.url)});
     const t = document.createElement('div');
-    t.textContent = 'Copied';
+    t.textContent = document.documentElement.lang.toLowerCase().startsWith('zh') ? '已复制' : 'Copied';
     Object.assign(t.style, {
       position: 'fixed', top: '50%', left: '50%',
       transform: 'translate(-50%, -50%)',
@@ -353,20 +358,17 @@ function generateNode(data: Data, opts: Options): Text {
     document.body.appendChild(t);
     setTimeout(() => t.remove(), 5000);
   } catch {}
-  window.open(${JSON.stringify(data.url)}, '_blank');
 })();
 `,
 	};
-	if (!data.isError) {
-		aProps.href = data.url;
-		aProps.target = "_blank";
-		aProps.rel = "noopener noreferrer";
-	}
 	const children: any[] = [];
 	if (data.isError) {
 		children.push(
 			h("div", { class: "link-card__info" }, [
-				h("div", { class: "link-card__title" }, ["Error loading link"]),
+				h("div", { class: "link-card__title" }, [
+					h("span", { class: "i18n-only-en" }, ["Error loading link"]),
+					h("span", { class: "i18n-only-zh" }, ["链接加载失败"]),
+				]),
 				h("div", { class: "link-card__url" }, [data.url]),
 			]),
 		);

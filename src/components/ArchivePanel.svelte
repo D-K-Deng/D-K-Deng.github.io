@@ -3,23 +3,30 @@
 
   import I18nKey from "../i18n/i18nKey";
   import { i18n } from "../i18n/translation";
-  import { getPostUrlBySlug } from "../utils/url-utils";
+  import { localizePath } from "../i18n/locale";
+  import { taxonomySlug, type Taxonomy } from "../i18n/taxonomy";
+  import { formatDateToYYYYMMDD } from "../utils/date-utils";
+  import { getPostUrlBySlug, url } from "../utils/url-utils";
 
-  export let tags: string[];
-  export let categories: string[];
   export let sortedPosts: Post[] = [];
+  export let locale: string = "en";
+  export let name = "";
+  export let kind: Taxonomy = "tags";
 
-  const params = new URLSearchParams(window.location.search);
-  tags = params.has("tag") ? params.getAll("tag") : [];
-  categories = params.has("category") ? params.getAll("category") : [];
-  const uncategorized = params.get("uncategorized");
+  let params = new URLSearchParams();
+  onMount(() => {
+    const read = () => { params = new URLSearchParams(window.location.search); };
+    read();
+    window.addEventListener("popstate", read);
+    return () => window.removeEventListener("popstate", read);
+  });
 
   interface Post {
     slug: string;
     data: {
       title: string;
       tags: string[];
-      category?: string;
+      category?: string | null;
       published: Date;
     };
   }
@@ -29,63 +36,49 @@
     posts: Post[];
   }
 
-  let groups: Group[] = [];
-
-  function formatDate(date: Date) {
-    const month = (date.getMonth() + 1).toString().padStart(2, "0");
-    const day = date.getDate().toString().padStart(2, "0");
-    return `${month}-${day}`;
-  }
-
   function formatTag(tagList: string[]) {
     return tagList.map((t) => `#${t}`).join(" ");
   }
 
-  onMount(async () => {
-    let filteredPosts: Post[] = sortedPosts;
+  // Saved Timeline URLs can contain more than one tag or category.
+  $: tags = params.getAll("tag").map(t => taxonomySlug("tags", t));
+  $: categories = params.getAll("category").map(c => taxonomySlug("categories", c));
+  $: uncategorized = params.get("uncategorized") === "true";
+  $: filtered = sortedPosts.filter(({ data }) =>
+    (!tags.length || data.tags.some(tag => tags.includes(taxonomySlug("tags", tag)))) &&
+    (!categories.length || categories.includes(taxonomySlug("categories", data.category ?? ""))) &&
+    (!uncategorized || !data.category?.trim()));
+  $: title = name || [...params.getAll("tag"), ...params.getAll("category"),
+    ...(uncategorized ? [i18n(I18nKey.uncategorized, locale)] : [])].join(" · ");
+  $: categoryHeading = name ? kind === "categories" : categories.length > 0 || uncategorized;
+  $: groups = byYear(filtered);
 
-    if (tags.length > 0) {
-      filteredPosts = filteredPosts.filter(
-        (post) =>
-          Array.isArray(post.data.tags) &&
-          post.data.tags.some((tag) => tags.includes(tag)),
-      );
+  function byYear(posts: Post[]): Group[] {
+    const result: Group[] = [];
+    for (const post of posts) {
+      const year = post.data.published.getUTCFullYear();
+      let group = result[result.length - 1];
+      if (group?.year !== year) {
+        group = { year, posts: [] };
+        result.push(group);
+      }
+      group.posts.push(post);
     }
-
-    if (categories.length > 0) {
-      filteredPosts = filteredPosts.filter(
-        (post) => post.data.category && categories.includes(post.data.category),
-      );
-    }
-
-    if (uncategorized) {
-      filteredPosts = filteredPosts.filter((post) => !post.data.category);
-    }
-
-    const grouped = filteredPosts.reduce(
-      (acc, post) => {
-        const year = post.data.published.getFullYear();
-        if (!acc[year]) {
-          acc[year] = [];
-        }
-        acc[year].push(post);
-        return acc;
-      },
-      {} as Record<number, Post[]>,
-    );
-
-    const groupedPostsArray = Object.keys(grouped).map((yearStr) => ({
-      year: Number.parseInt(yearStr),
-      posts: grouped[Number.parseInt(yearStr)],
-    }));
-
-    groupedPostsArray.sort((a, b) => b.year - a.year);
-
-    groups = groupedPostsArray;
-  });
+    return result;
+  }
 </script>
 
-<div class="card-base px-8 py-6">
+<div class="card-base px-8 py-6" class:filtered-list={!!title}>
+  {#if title}
+    <header class="mb-3 border-b border-black/10 pb-5 dark:border-white/10">
+      <div class="text-sm font-medium text-50">{i18n(categoryHeading ? I18nKey.categories : I18nKey.tags, locale)}</div>
+      <h1 class="my-1 break-words text-3xl font-bold text-90">{title}</h1>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <span class="text-50">{filtered.length} {i18n(filtered.length === 1 ? I18nKey.postCount : I18nKey.postsCount, locale)}</span>
+        <a class="link-lg font-medium text-[var(--primary)]" href={url(localizePath("/Timeline/", locale))}>{locale === "zh-CN" ? "查看全部文章" : "View all posts"}</a>
+      </div>
+    </header>
+  {/if}
   {#each groups as group}
     <div>
       <div class="flex flex-row w-full items-center h-[3.75rem]">
@@ -104,22 +97,23 @@
           {group.posts.length}
           {i18n(
             group.posts.length === 1 ? I18nKey.postCount : I18nKey.postsCount,
+            locale,
           )}
         </div>
       </div>
 
       {#each group.posts as post}
         <a
-          href={getPostUrlBySlug(post.slug)}
+          href={getPostUrlBySlug(post.slug, locale)}
           aria-label={post.data.title}
-          class="group btn-plain !block h-10 w-full rounded-lg hover:text-[initial]"
+          class="post-row group btn-plain !block h-10 w-full rounded-lg hover:text-[initial]"
         >
           <div class="flex flex-row justify-start items-center h-full">
             <!-- date -->
             <div
               class="w-[15%] md:w-[10%] transition text-sm text-right text-50"
             >
-              {formatDate(post.data.published)}
+              {formatDateToYYYYMMDD(post.data.published).slice(5)}
             </div>
 
             <!-- dot and line -->
@@ -138,7 +132,7 @@
 
             <!-- post title -->
             <div
-              class="w-[70%] md:max-w-[65%] md:w-[65%] text-left font-bold
+              class="post-title w-[70%] md:max-w-[65%] md:w-[65%] text-left font-bold
                      group-hover:translate-x-1 transition-all group-hover:text-[var(--primary)]
                      text-75 pr-8 whitespace-nowrap overflow-ellipsis overflow-hidden"
             >
@@ -158,3 +152,21 @@
     </div>
   {/each}
 </div>
+
+<style>
+  .filtered-list .post-row,
+  .filtered-list .post-row > div {
+    min-height: 2.75rem;
+    height: auto;
+  }
+  .filtered-list .post-title {
+    padding-block: .6rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+  }
+  .filtered-list .dash-line {
+    height: auto;
+    align-self: stretch;
+  }
+</style>

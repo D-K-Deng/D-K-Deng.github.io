@@ -81,6 +81,7 @@
     "@types/mdast": "^4.0.4",
     "@types/punycode": "^2.1.4",
     "@types/sanitize-html": "^2.16.0",
+    "@types/three": "~0.178.0",
     "biome": "^0.3.3",
     "eslint": "^9.31.0",
     "eslint-config-prettier": "^10.1.5",

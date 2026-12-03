@@ -1,11 +1,15 @@
 ---
 import I18nKey from "../../i18n/i18nKey";
 import { i18n } from "../../i18n/translation";
+import { normalizeLocale } from "../../i18n/locale";
+import { getSiteCopy } from "../../i18n/site-copy";
 import { getCategoryList } from "../../utils/content-utils";
 import ButtonLink from "../control/ButtonLink.astro";
 import WidgetLayout from "./WidgetLayout.astro";
 
-const categories = await getCategoryList();
+const locale = normalizeLocale(Astro.props.locale);
+const copy = getSiteCopy(locale);
+const categories = await getCategoryList(locale);
 
 const COLLAPSED_HEIGHT = "7.5rem";
 const COLLAPSE_THRESHOLD = 5;
@@ -15,25 +19,27 @@ const isCollapsed = categories.length >= COLLAPSE_THRESHOLD;
 interface Props {
   class?: string;
   style?: string;
+  locale?: string;
 }
 const className = Astro.props.class;
 const style = Astro.props.style;
 ---
 
 <WidgetLayout
-  name={i18n(I18nKey.categories)}
+  name={i18n(I18nKey.categories, locale)}
   id="categories"
   isCollapsed={isCollapsed}
   collapsedHeight={COLLAPSED_HEIGHT}
   class={className}
   style={style}
+  {locale}
 >
   {
     categories.map((c) => (
       <ButtonLink
         url={c.url}
         badge={String(c.count)}
-        label={`View all posts in the ${c.name.trim()} category`}
+        label={copy.viewCategory(c.name.trim())}
       >
         {c.name.trim()}
       </ButtonLink>

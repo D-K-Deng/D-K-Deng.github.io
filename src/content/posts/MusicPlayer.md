@@ -24,7 +24,7 @@ YouTube may be inaccessible in certain regions like China, and Bilibili may be u
 
 ## YouTube (English)
 
-<iframe width="100%" height="468" src="https://youtu.be/dMJ0erHYdnM" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+<iframe width="100%" height="468" src="https://www.youtube.com/embed/dMJ0erHYdnM" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
 
 ## Bilibili (Chinese)
 
@@ -352,7 +352,8 @@ Path: `src/components/widget/LocalPlayer.svelte`
   }
   .ctrl svg { width: 16px; height: 16px; fill: currentColor; }
 </style>
----
+```
+
 ## Step 3: Add the Music Player to Sidebar
 
 ### Modify `Sidebar.astro`

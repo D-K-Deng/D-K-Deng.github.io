@@ -1,0 +1,15 @@
+---
+interface Props {
+  label: string;
+  aboutLabel?: string;
+}
+
+const { label, aboutLabel } = Astro.props;
+---
+
+{aboutLabel ? <><span class="site-label">{label}</span><span class="about-label">{aboutLabel}</span></> : label}
+
+<style>
+  .about-label, :global(html.about-page-active) .site-label { display: none; }
+  :global(html.about-page-active) .about-label { display: inline; }
+</style>

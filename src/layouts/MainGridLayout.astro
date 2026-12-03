@@ -8,6 +8,9 @@ import { Icon } from "astro-icon/components";
 import ImageWrapper from "../components/misc/ImageWrapper.astro";
 import TOC from "../components/widget/TOC.astro";
 import { siteConfig } from "../config";
+import { normalizeLocale } from "../i18n/locale";
+import { getSiteCopy } from "../i18n/site-copy";
+import { hasTranslatedPage } from "../utils/content-utils";
 import {
   BANNER_HEIGHT,
   BANNER_HEIGHT_EXTEND,
@@ -24,7 +27,6 @@ interface Props {
   series?: string;
   slug?: string;
   headings?: MarkdownHeading[];
-  immersive?: boolean;
 }
 
 const {
@@ -36,8 +38,10 @@ const {
   series,
   slug,
   headings = [],
-  immersive = false,
 } = Astro.props;
+const locale = normalizeLocale(lang);
+const hasTranslation = await hasTranslatedPage(Astro.params, locale === "en" ? "zh-CN" : "en");
+const copy = getSiteCopy(locale);
 const hasBannerCredit =
   siteConfig.banner.enable && siteConfig.banner.credit.enable;
 const hasBannerLink = !!siteConfig.banner.credit.url;
@@ -48,6 +52,7 @@ const mainPanelTop = siteConfig.banner.enable
 ---
 
 <Layout
+  {hasTranslation}
   title={title}
   banner={banner}
   description={description}
@@ -65,13 +70,13 @@ const mainPanelTop = siteConfig.banner.enable
       id="navbar-wrapper"
       class="pointer-events-auto sticky top-0 transition-all"
     >
-      <Navbar />
+      <Navbar {locale} {hasTranslation} />
     </div>
   </div>
 
   <!-- Banner -->
   {
-    !immersive && siteConfig.banner.enable && (
+    siteConfig.banner.enable && (
       <div
         id="banner-wrapper"
         class={`absolute z-10 w-full transition duration-700 overflow-hidden`}
@@ -79,7 +84,7 @@ const mainPanelTop = siteConfig.banner.enable
       >
         <ImageWrapper
           id="banner"
-          alt="Banner image of the blog"
+          alt={copy.bannerImage}
           class:list={[
             "object-cover h-full transition duration-700 opacity-0 scale-105",
           ]}
@@ -99,18 +104,18 @@ const mainPanelTop = siteConfig.banner.enable
     <div class="relative max-w-[var(--page-width)] mx-auto pointer-events-auto">
       <div
         id="main-grid"
-        class="transition duration-700 w-full left-0 right-0 grid grid-cols-[17.5rem_auto] grid-rows-[auto_1fr_auto] lg:grid-rows-[auto]
+        class="transition duration-700 w-full left-0 right-0 grid grid-cols-2 lg:grid-cols-[17.5rem_minmax(0,1fr)] grid-rows-[auto_1fr_auto] lg:grid-rows-[auto]
     mx-auto gap-4 px-0 md:px-4"
       >
         <!-- Banner image credit -->
         {
-          !immersive && hasBannerCredit && (
+          hasBannerCredit && (
             <a
               href={siteConfig.banner.credit.url}
               id="banner-credit"
               target="_blank"
               rel="noopener"
-              aria-label="Visit image source"
+              aria-label={copy.bannerSource}
               class:list={[
                 "group onload-animation transition-all absolute flex justify-center items-center rounded-full " +
                   "px-3 right-4 -top-[3.25rem] bg-black/60 hover:bg-black/70 h-9",
@@ -135,16 +140,15 @@ const mainPanelTop = siteConfig.banner.enable
           )
         }
 
-        {
-          !immersive && (
-            <SideBar
-              class="mb-4 row-start-2 row-end-3 col-span-2 lg:row-start-1 lg:row-end-2 lg:col-span-1 lg:max-w-[17.5rem] onload-animation"
-              series={series}
-              slug={slug}
-              headings={headings}
-            />
-          )
-        }
+        <!-- Keep the page shell stable across Swup visits. About's global styles
+             hide these regions while its immersive experience is active. -->
+        <SideBar
+          class="mb-4 row-start-2 row-end-3 col-span-2 lg:row-start-1 lg:row-end-2 lg:col-span-1 lg:max-w-[17.5rem] onload-animation"
+          series={series}
+          slug={slug}
+          headings={headings}
+          locale={locale}
+        />
 
         <main
           id="swup-container"
@@ -154,26 +158,18 @@ const mainPanelTop = siteConfig.banner.enable
             <!-- the overflow-hidden here prevent long text break the layout-->
             <!-- make id different from windows.swup global property -->
             <slot />
-            {
-              !immersive && (
-                <div class="footer col-span-2 onload-animation hidden lg:block">
-                  <Footer />
-                </div>
-              )
-            }
+            <div class="footer col-span-2 onload-animation hidden lg:block">
+              <Footer locale={locale} />
+            </div>
           </div>
         </main>
 
-        {
-          !immersive && (
-            <div class="footer col-span-2 onload-animation block lg:hidden">
-              <Footer />
-            </div>
-          )
-        }
+        <div class="footer col-span-2 onload-animation block lg:hidden">
+          <Footer locale={locale} />
+        </div>
       </div>
 
-      {!immersive && <BackToTop />}
+      <BackToTop locale={locale} />
     </div>
   </div>
 
@@ -182,7 +178,7 @@ const mainPanelTop = siteConfig.banner.enable
     <div class="relative max-w-[var(--page-width)] mx-auto">
       <!-- TOC component -->
       {
-        !immersive && siteConfig.toc.enable && (
+        siteConfig.toc.enable && (
           <div
             id="toc-wrapper"
             class:list={[
@@ -205,7 +201,7 @@ const mainPanelTop = siteConfig.banner.enable
       }
 
       <!-- #toc needs to exist for Swup to work normally -->
-      {(immersive || !siteConfig.toc.enable) && <div id="toc" />}
+      {!siteConfig.toc.enable && <div id="toc" />}
     </div>
   </div>
 </Layout>

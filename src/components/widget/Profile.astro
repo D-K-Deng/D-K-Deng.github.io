@@ -1,14 +1,18 @@
 ---
 import { Icon } from "astro-icon/components";
 import { profileConfig } from "../../config";
+import { localizePath, normalizeLocale } from "../../i18n/locale";
+import { getSiteCopy } from "../../i18n/site-copy";
 import { url } from "../../utils/url-utils";
 import ImageWrapper from "../misc/ImageWrapper.astro";
 
 const config = profileConfig;
+const locale = normalizeLocale(Astro.props.locale);
+const copy = getSiteCopy(locale);
 ---
 
 <div class="card-base p-3 profile-card-container">
-    <a aria-label="Go to About Page" href={url('/about/')}
+    <a aria-label={copy.aboutLink} href={url(localizePath('/about/', locale))}
        class="group block relative mx-auto mt-1 lg:mx-0 lg:mt-0 mb-3
        max-w-[12rem] lg:max-w-none overflow-hidden rounded-xl active:scale-95 profile-link-area">
         
@@ -22,14 +26,14 @@ const config = profileConfig;
         <canvas id="split-canvas" class="absolute inset-0 z-40 w-full h-full cursor-pointer transition-opacity duration-500"></canvas>
 
         <div id="source-image-container" class="w-full h-full opacity-0 pointer-events-none transition-opacity duration-500">
-            <ImageWrapper src={config.avatar || ""} alt="Profile Image of the Author" class="mx-auto lg:w-full h-full lg:mt-0 object-cover"></ImageWrapper>
+            <ImageWrapper src={config.avatar || ""} alt={copy.profileImage} class="mx-auto lg:w-full h-full lg:mt-0 object-cover"></ImageWrapper>
         </div>
     </a>
 
     <div class="px-2">
         <div class="font-bold text-xl text-center mb-1 dark:text-neutral-50 transition">{config.name}</div>
         <div class="h-1 w-5 bg-[var(--primary)] mx-auto rounded-full mb-2 transition"></div>
-        <div class="text-center text-neutral-400 mb-2.5 transition" set:html={config.bio}></div>
+        <div class="text-center text-neutral-400 mb-2.5 transition" set:html={copy.profileBio}></div>
         <div class="flex gap-2 justify-center mb-1">
             {config.links.length > 1 && config.links.map(item =>
                     <a rel="me" aria-label={item.name} href={item.url} target="_blank" class="btn-regular rounded-lg h-10 w-10 active:scale-90">
@@ -162,6 +166,9 @@ const config = profileConfig;
         const mask = document.getElementById('profile-mask')!;
 
         if (!canvas || !img || !linkArea || !mask) return;
+
+        const initialRect = linkArea.getBoundingClientRect();
+        if (initialRect.width <= 0 || initialRect.height <= 0) return;
 
         const cvs = canvas as HTMLCanvasElement;
         if (cvs.dataset.splitEffectInitialized === 'true') return;

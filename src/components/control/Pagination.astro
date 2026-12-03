@@ -1,15 +1,20 @@
 ---
 import type { Page } from "astro";
 import { Icon } from "astro-icon/components";
+import { localizePath, normalizeLocale } from "../../i18n/locale";
+import { getSiteCopy } from "../../i18n/site-copy";
 import { url } from "../../utils/url-utils";
 
 interface Props {
   page: Page;
   class?: string;
   style?: string;
+  locale?: string;
 }
 
 const { page, style } = Astro.props;
+const locale = normalizeLocale(Astro.props.locale);
+const copy = getSiteCopy(locale);
 
 const HIDDEN = -1;
 
@@ -46,8 +51,8 @@ if (r === page.lastPage - 2) pages.push(page.lastPage - 1);
 if (r < page.lastPage) pages.push(page.lastPage);
 
 const getPageUrl = (p: number) => {
-  if (p === 1) return "/";
-  return `/${p}/`;
+  if (p === 1) return localizePath("/", locale);
+  return localizePath(`/${p}/`, locale);
 };
 ---
 
@@ -56,8 +61,9 @@ const getPageUrl = (p: number) => {
   style={style}
 >
   <a
-    href={page.url.prev || ""}
-    aria-label={page.url.prev ? "Previous Page" : null}
+    href={page.url.prev}
+    aria-disabled={!page.url.prev || undefined}
+    aria-label={page.url.prev ? copy.previousPage : null}
     class:list={[
       "btn-card overflow-hidden rounded-lg text-[var(--primary)] w-11 h-11",
       { disabled: page.url.prev == undefined },
@@ -84,7 +90,7 @@ const getPageUrl = (p: number) => {
         return (
           <a
             href={url(getPageUrl(p))}
-            aria-label={`Page ${p}`}
+            aria-label={locale === "zh-CN" ? `第 ${p} 页` : `${copy.page} ${p}`}
             class="btn-card w-11 h-11 rounded-lg overflow-hidden active:scale-[0.85]"
           >
             {p}
@@ -94,8 +100,9 @@ const getPageUrl = (p: number) => {
     }
   </div>
   <a
-    href={page.url.next || ""}
-    aria-label={page.url.next ? "Next Page" : null}
+    href={page.url.next}
+    aria-disabled={!page.url.next || undefined}
+    aria-label={page.url.next ? copy.nextPage : null}
     class:list={[
       "btn-card overflow-hidden rounded-lg text-[var(--primary)] w-11 h-11",
       { disabled: page.url.next == undefined },

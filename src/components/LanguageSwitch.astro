@@ -1,0 +1,273 @@
+---
+import { Icon } from "astro-icon/components";
+import AboutNavLabel from "./about/AboutNavLabel.astro";
+import {
+	LOCALE_STORAGE_KEY,
+	localizePath,
+	normalizeLocale,
+	type SiteLocale,
+} from "../i18n/locale";
+
+interface Props {
+	locale?: SiteLocale | string;
+	hasTranslation: boolean;
+}
+
+const locale = normalizeLocale(Astro.props.locale);
+const currentPath = `${Astro.url.pathname}${Astro.url.search}${Astro.url.hash}`;
+const basePath = import.meta.env.BASE_URL;
+const isChinese = locale === "zh-CN";
+const englishHref = localizePath(!isChinese || Astro.props.hasTranslation ? currentPath : "/", "en", basePath);
+const chineseHref = localizePath(isChinese || Astro.props.hasTranslation ? currentPath : "/", "zh-CN", basePath);
+const controlLabel = isChinese ? "切换网站语言" : "Change website language";
+---
+
+<div
+	class="language-switch relative z-[60]"
+	data-language-switch
+	data-storage-key={LOCALE_STORAGE_KEY}
+	data-current-locale={locale}
+	data-open="false"
+>
+	<button
+		type="button"
+		class="language-switch__trigger btn-plain scale-animation h-11 min-w-11 gap-1.5 rounded-lg px-2 active:scale-90"
+		aria-label={controlLabel}
+		aria-haspopup="menu"
+		aria-controls="language-switch-panel"
+		aria-expanded="false"
+		data-language-trigger
+	>
+		<Icon name="material-symbols:translate-rounded" class="language-switch__icon text-[1.25rem]" />
+		<span class="text-xs font-bold leading-none" aria-hidden="true">
+			{isChinese ? "中" : "EN"}
+		</span>
+	</button>
+
+	<div
+		id="language-switch-panel"
+		class="language-switch__panel absolute right-0 top-[calc(100%+0.5rem)] rounded-[var(--radius-large)] bg-[var(--float-panel-bg)] p-2 shadow-xl dark:shadow-none"
+		role="menu"
+		aria-label={controlLabel}
+		aria-hidden="true"
+		data-language-panel
+	>
+		<a
+			href={englishHref}
+			class:list={[
+				"language-switch__option group grid min-h-10 items-center gap-3 rounded-lg px-3 font-medium transition",
+				locale === "en" && "language-switch__option--active",
+			]}
+			role="menuitem"
+			aria-current={locale === "en" ? "true" : undefined}
+			data-language-choice="en"
+			data-swup-history="replace"
+		>
+			<span class="language-switch__code" aria-hidden="true"><AboutNavLabel label="EN" aboutLabel={isChinese ? "英" : undefined} /></span>
+			<span><AboutNavLabel label="English" aboutLabel={isChinese ? "英语" : undefined} /></span>
+			<Icon
+				name="material-symbols:check-rounded"
+				class:list={["text-[1.15rem] text-[var(--primary)]", locale !== "en" && "invisible"]}
+			/>
+		</a>
+
+		<a
+			href={chineseHref}
+			class:list={[
+				"language-switch__option group grid min-h-10 items-center gap-3 rounded-lg px-3 font-medium transition",
+				isChinese && "language-switch__option--active",
+			]}
+			role="menuitem"
+			aria-current={isChinese ? "true" : undefined}
+			data-language-choice="zh-CN"
+			data-swup-history="replace"
+		>
+			<span class="language-switch__code" aria-hidden="true"><AboutNavLabel label="中" aboutLabel={isChinese ? undefined : "ZH"} /></span>
+			<span><AboutNavLabel label="简体中文" aboutLabel={isChinese ? undefined : "Simplified Chinese"} /></span>
+			<Icon
+				name="material-symbols:check-rounded"
+				class:list={["text-[1.15rem] text-[var(--primary)]", !isChinese && "invisible"]}
+			/>
+		</a>
+	</div>
+</div>
+
+<script>
+	import { localizePath } from "../i18n/locale";
+
+	const localeBasePath = import.meta.env.BASE_URL;
+
+	function setMenuOpen(root: HTMLElement, open: boolean) {
+		root.dataset.open = String(open);
+		root.querySelector("[data-language-trigger]")?.setAttribute("aria-expanded", String(open));
+		root.querySelector("[data-language-panel]")?.setAttribute("aria-hidden", String(!open));
+	}
+
+	function refreshLanguageSwitchTargets() {
+		document.querySelectorAll<HTMLElement>("[data-language-switch]").forEach((root) => {
+			root.querySelectorAll<HTMLAnchorElement>("[data-language-choice]").forEach((choice) => {
+				const selectedLocale = choice.dataset.languageChoice;
+				if (!selectedLocale) return;
+				const alternate = document.head.querySelector<HTMLLinkElement>(`link[hreflang="${selectedLocale}"]`);
+				choice.href = alternate
+					? new URL(alternate.href).pathname + location.search + location.hash
+					: localizePath("/", selectedLocale, localeBasePath);
+			});
+		});
+	}
+
+	function initializeLanguageSwitches() {
+		refreshLanguageSwitchTargets();
+		document.querySelectorAll<HTMLElement>("[data-language-switch]").forEach((root) => {
+			if (root.dataset.languageSwitchReady === "true") return;
+			root.dataset.languageSwitchReady = "true";
+
+			const trigger = root.querySelector<HTMLButtonElement>("[data-language-trigger]");
+			const panel = root.querySelector<HTMLElement>("[data-language-panel]");
+			if (!trigger || !panel) return;
+			const choices = Array.from(
+				root.querySelectorAll<HTMLAnchorElement>("[data-language-choice]"),
+			);
+
+			const setOpen = (open: boolean) => setMenuOpen(root, open);
+
+			trigger.onclick = () => {
+				refreshLanguageSwitchTargets();
+				setOpen(root.dataset.open !== "true");
+			};
+
+			choices.forEach((choice) => {
+				choice.onclick = (event) => {
+					const selectedLocale = choice.dataset.languageChoice;
+					if (!selectedLocale) return;
+					const storageKey = root.dataset.storageKey;
+					if (storageKey) {
+						try {
+							window.localStorage.setItem(storageKey, selectedLocale);
+						} catch {
+							// Language selection still works when storage is unavailable.
+						}
+					}
+
+					setOpen(false);
+					refreshLanguageSwitchTargets();
+					if (choice.href === location.href) event.preventDefault();
+				};
+			});
+
+			root.onkeydown = (event) => {
+				if (event.key === "Escape" && root.dataset.open === "true") {
+					event.preventDefault();
+					setOpen(false);
+					trigger.focus();
+					return;
+				}
+
+				if ((event.key === "ArrowDown" || event.key === "ArrowUp") && event.target === trigger) {
+					event.preventDefault();
+					setOpen(true);
+					choices[event.key === "ArrowDown" ? 0 : choices.length - 1]?.focus();
+					return;
+				}
+
+				if (root.dataset.open === "true" && choices.includes(event.target as HTMLAnchorElement)) {
+					const activeIndex = choices.indexOf(event.target as HTMLAnchorElement);
+					let nextIndex: number | undefined;
+					if (event.key === "ArrowDown") nextIndex = (activeIndex + 1) % choices.length;
+					if (event.key === "ArrowUp") nextIndex = (activeIndex - 1 + choices.length) % choices.length;
+					if (event.key === "Home") nextIndex = 0;
+					if (event.key === "End") nextIndex = choices.length - 1;
+					if (nextIndex !== undefined) {
+						event.preventDefault();
+						choices[nextIndex]?.focus();
+					}
+				}
+			};
+
+			root.addEventListener("focusout", (event) => {
+				const nextTarget = event.relatedTarget;
+				if (nextTarget instanceof Node && !root.contains(nextTarget)) {
+					setOpen(false);
+				}
+			});
+		});
+	}
+
+	initializeLanguageSwitches();
+	document.addEventListener("pointerdown", (event) => {
+		const root = document.querySelector<HTMLElement>('[data-language-switch][data-open="true"]');
+		if (root && !root.contains(event.target as Node)) setMenuOpen(root, false);
+	});
+	document.addEventListener("astro:page-load", initializeLanguageSwitches);
+
+	let languageSwitchSwupBound = false;
+	function bindLanguageSwitchToSwup() {
+		if (languageSwitchSwupBound || !window.swup?.hooks) return;
+		languageSwitchSwupBound = true;
+		window.swup.hooks.on("page:view", refreshLanguageSwitchTargets);
+	}
+	bindLanguageSwitchToSwup();
+	document.addEventListener("swup:enable", bindLanguageSwitchToSwup);
+</script>
+
+<style>
+	.language-switch__panel {
+		inline-size: max-content;
+		min-inline-size: 11rem;
+		max-inline-size: calc(100vw - 2rem);
+		opacity: 0;
+		pointer-events: none;
+		transform: translateY(-0.35rem) scale(0.98);
+		transform-origin: top right;
+		visibility: hidden;
+		transition:
+			opacity 160ms ease,
+			transform 160ms ease,
+			visibility 160ms;
+	}
+
+	.language-switch[data-open="true"] .language-switch__panel {
+		opacity: 1;
+		pointer-events: auto;
+		transform: translateY(0) scale(1);
+		visibility: visible;
+	}
+
+	.language-switch__option {
+		grid-template-columns: 1.5rem minmax(0, 1fr) 1.15rem;
+		color: rgb(0 0 0 / 0.75);
+	}
+
+	:global(.dark) .language-switch__option {
+		color: rgb(255 255 255 / 0.75);
+	}
+
+	.language-switch__option:hover,
+	.language-switch__option:focus-visible,
+	.language-switch__option--active {
+		background: var(--btn-plain-bg-hover);
+		color: var(--primary);
+		outline: none;
+	}
+
+	.language-switch__code {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.5rem;
+		font-size: 0.7rem;
+		font-weight: 800;
+		letter-spacing: 0.02em;
+	}
+
+	@media (max-width: 420px) {
+		.language-switch__trigger {
+			gap: 0;
+			padding-inline: 0.4rem;
+		}
+
+		.language-switch__icon {
+			display: none;
+		}
+	}
+</style>

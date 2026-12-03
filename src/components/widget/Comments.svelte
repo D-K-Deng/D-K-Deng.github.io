@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { writable } from "svelte/store";
   import { getStoredTheme } from "@utils/setting-utils.ts";
+  export let locale = "en";
   const mode = writable(AUTO_MODE);
   onMount(() => {
     mode.set(getStoredTheme());
@@ -44,7 +45,7 @@
     data-emit-metadata="0"
     data-input-position="top"
     data-theme={$mode === DARK_MODE ? "dark" : "light"}
-    data-lang="en"
+    data-lang={locale.toLowerCase().replace("_", "-").startsWith("zh") ? "zh-CN" : "en"}
     crossorigin="anonymous"
     async
   ></script>

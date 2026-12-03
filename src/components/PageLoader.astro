@@ -1,3 +1,9 @@
+---
+import { getSiteCopy } from "../i18n/site-copy";
+
+const copy = getSiteCopy(Astro.props.locale);
+---
+
 <div
   id="page-loader"
   class="page-loader"
@@ -5,6 +11,8 @@
   aria-live="polite"
   aria-atomic="true"
   aria-hidden="true"
+  data-message-about={copy.loadingAbout}
+  data-message-next={copy.loadingNext}
 >
   <div class="page-loader__content">
     <div class="page-loader__scene" aria-hidden="true">
@@ -26,7 +34,7 @@
     </div>
     <div class="page-loader__bubble">
       <strong id="page-loader-message">
-        Getting everything ready
+        {copy.loadingInitial}
       </strong>
       <span class="page-loader__typing" aria-hidden="true">
         <i></i><i></i><i></i>

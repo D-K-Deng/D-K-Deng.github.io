@@ -1,0 +1,9 @@
+html.dark.about-page-active {
+  --profile-paper: var(--page-bg);
+  --profile-ink: color-mix(in srgb, white 93%, var(--page-bg));
+  --profile-muted: color-mix(in srgb, white 67%, var(--page-bg));
+  --profile-rule: var(--meta-divider);
+  --profile-route-mark: color-mix(in srgb, white 35%, var(--page-bg));
+  --profile-route-current: var(--profile-ink);
+  color-scheme: dark;
+}

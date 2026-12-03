@@ -11,25 +11,36 @@
   import { onMount } from "svelte";
   import type { LIGHT_DARK_MODE } from "@/types/config.ts";
 
+  let { locale = "en" }: { locale?: string } = $props();
+  const modeLabel = $derived(
+    locale.toLowerCase().replace("_", "-").startsWith("zh")
+      ? "明暗模式"
+      : "Light and dark mode",
+  );
+
   const seq: LIGHT_DARK_MODE[] = [LIGHT_MODE, DARK_MODE, AUTO_MODE];
   let mode: LIGHT_DARK_MODE = $state(AUTO_MODE);
 
   onMount(() => {
-    mode = getStoredTheme();
-    const darkModePreference = window.matchMedia(
-      "(prefers-color-scheme: dark)",
-    );
-    const changeThemeWhenSchemeChanged: Parameters<
-      typeof darkModePreference.addEventListener<"change">
-    >[1] = (_e) => {
+    const system = window.matchMedia("(prefers-color-scheme: dark)");
+    function readPreference() {
+      mode = getStoredTheme();
       applyThemeToDocument(mode);
-    };
-    darkModePreference.addEventListener("change", changeThemeWhenSchemeChanged);
+    }
+    function followSystem() {
+      if (mode === AUTO_MODE) applyThemeToDocument(mode);
+    }
+    function onStorage(event: StorageEvent) {
+      if (event.key === "theme") readPreference();
+    }
+    readPreference();
+    system.addEventListener("change", followSystem);
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", readPreference);
     return () => {
-      darkModePreference.removeEventListener(
-        "change",
-        changeThemeWhenSchemeChanged,
-      );
+      system.removeEventListener("change", followSystem);
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pageshow", readPreference);
     };
   });
 
@@ -48,31 +59,19 @@
     switchScheme(seq[(i + 1) % seq.length]);
   }
 
-  function showPanel() {
-    const panel = document.querySelector("#light-dark-panel");
-    panel.classList.remove("float-panel-closed");
-  }
-
-  function hidePanel() {
-    const panel = document.querySelector("#light-dark-panel");
-    panel.classList.add("float-panel-closed");
-  }
 </script>
 
 <!-- z-50 make the panel higher than other float panels -->
 <div
   class="light-dark-control relative z-50"
-  role="menu"
-  tabindex="-1"
-  onmouseleave={hidePanel}
+  role="group"
+  aria-label={modeLabel}
 >
   <button
-    aria-label="Light/Dark Mode"
-    role="menuitem"
+    aria-label={modeLabel}
     class="relative btn-plain scale-animation rounded-lg h-11 w-11 active:scale-90"
     id="scheme-switch"
     onclick={toggleScheme}
-    onmouseenter={showPanel}
   >
     <div class="absolute" class:opacity-0={mode !== LIGHT_MODE}>
       <Icon
@@ -96,7 +95,7 @@
 
   <div
     id="light-dark-panel"
-    class="hidden lg:block absolute transition float-panel-closed top-11 -right-2 pt-5"
+    class="theme-menu hidden lg:block absolute transition top-full -right-2 pt-5"
   >
     <div class="card-base float-panel p-2">
       <button
@@ -108,7 +107,7 @@
           icon="material-symbols:wb-sunny-outline-rounded"
           class="text-[1.25rem] mr-3"
         ></Icon>
-        {i18n(I18nKey.lightMode)}
+        {i18n(I18nKey.lightMode, locale)}
       </button>
       <button
         class="flex transition whitespace-nowrap items-center !justify-start w-full btn-plain scale-animation rounded-lg h-9 px-3 font-medium active:scale-95 mb-0.5"
@@ -119,7 +118,7 @@
           icon="material-symbols:dark-mode-outline-rounded"
           class="text-[1.25rem] mr-3"
         ></Icon>
-        {i18n(I18nKey.darkMode)}
+        {i18n(I18nKey.darkMode, locale)}
       </button>
       <button
         class="flex transition whitespace-nowrap items-center !justify-start w-full btn-plain scale-animation rounded-lg h-9 px-3 font-medium active:scale-95"
@@ -130,8 +129,22 @@
           icon="material-symbols:radio-button-partial-outline"
           class="text-[1.25rem] mr-3"
         ></Icon>
-        {i18n(I18nKey.systemMode)}
+        {i18n(I18nKey.systemMode, locale)}
       </button>
     </div>
   </div>
 </div>
+
+<style>
+  .theme-menu {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+  .light-dark-control:hover .theme-menu,
+  .light-dark-control:has(:focus-visible) .theme-menu {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+  }
+</style>

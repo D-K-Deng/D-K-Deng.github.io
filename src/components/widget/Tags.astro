@@ -1,12 +1,16 @@
 ---
 import I18nKey from "../../i18n/i18nKey";
 import { i18n } from "../../i18n/translation";
+import { normalizeLocale } from "../../i18n/locale";
+import { getSiteCopy } from "../../i18n/site-copy";
 import { getTagList } from "../../utils/content-utils";
 import { getTagUrl } from "../../utils/url-utils";
 import ButtonTag from "../control/ButtonTag.astro";
 import WidgetLayout from "./WidgetLayout.astro";
 
-const tags = await getTagList();
+const locale = normalizeLocale(Astro.props.locale);
+const copy = getSiteCopy(locale);
+const tags = await getTagList(locale);
 
 const COLLAPSED_HEIGHT = "7.5rem";
 
@@ -15,25 +19,27 @@ const isCollapsed = tags.length >= 20;
 interface Props {
   class?: string;
   style?: string;
+  locale?: string;
 }
 const className = Astro.props.class;
 const style = Astro.props.style;
 ---
 
 <WidgetLayout
-  name={i18n(I18nKey.tags)}
+  name={i18n(I18nKey.tags, locale)}
   id="tags"
   isCollapsed={isCollapsed}
   collapsedHeight={COLLAPSED_HEIGHT}
   class={className}
   style={style}
+  {locale}
 >
   <div class="flex gap-2 flex-wrap">
     {
       tags.map((t) => (
         <ButtonTag
-          href={getTagUrl(t.name)}
-          label={`View all posts with the ${t.name.trim()} tag`}
+          href={getTagUrl(t.name, locale)}
+          label={copy.viewTag(t.name.trim())}
         >
           {t.name.trim()}
         </ButtonTag>

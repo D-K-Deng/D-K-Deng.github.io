@@ -1,0 +1,16 @@
+---
+import PostEntry from "@components/pages/PostEntry.astro";
+import { getSortedPosts } from "@utils/content-utils";
+
+export async function getStaticPaths() {
+  const blogEntries = await getSortedPosts("zh-CN");
+  return blogEntries.map((entry) => ({
+    params: { slug: entry.slug.replace(/^zh-cn\//i, "") },
+    props: { entry },
+  }));
+}
+
+const { entry } = Astro.props;
+---
+
+<PostEntry {entry} locale="zh-CN" />

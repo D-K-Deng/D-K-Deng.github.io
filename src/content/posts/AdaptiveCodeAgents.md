@@ -4,7 +4,7 @@ title: "Adaptive Code AI Agents: From Utility-Gated Suggestions to Post-Training
 published: 2026-03-15
 description: 'A coding-agent project that combines decision-theoretic suggestion gating, a ReAct-style CLI assistant, and reward-driven post-training for code generation.'
 image: ''
-tags: [Python, LLM, Reinforcement Learning, AI]
+tags: [Python, LLM, RL, AI]
 category: 'Projects'
 draft: false
 seriesCategory: "Projects"

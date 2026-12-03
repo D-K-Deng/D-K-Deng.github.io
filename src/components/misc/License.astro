@@ -3,6 +3,7 @@ import { Icon } from "astro-icon/components";
 import { licenseConfig, profileConfig } from "../../config";
 import I18nKey from "../../i18n/i18nKey";
 import { i18n } from "../../i18n/translation";
+import { normalizeLocale } from "../../i18n/locale";
 import { formatDateToYYYYMMDD } from "../../utils/date-utils";
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
   slug: string;
   pubDate: Date;
   class: string;
+  locale?: string;
 }
 
 const { title, pubDate } = Astro.props;
@@ -17,6 +19,7 @@ const className = Astro.props.class;
 const profileConf = profileConfig;
 const licenseConf = licenseConfig;
 const postUrl = decodeURIComponent(Astro.url.toString());
+const locale = normalizeLocale(Astro.props.locale);
 ---
 
 <div
@@ -31,7 +34,7 @@ const postUrl = decodeURIComponent(Astro.url.toString());
   <div class="flex gap-6 mt-2">
     <div>
       <div class="transition text-black/30 dark:text-white/30 text-sm">
-        {i18n(I18nKey.author)}
+        {i18n(I18nKey.author, locale)}
       </div>
       <div class="transition text-black/75 dark:text-white/75 line-clamp-2">
         {profileConf.name}
@@ -39,7 +42,7 @@ const postUrl = decodeURIComponent(Astro.url.toString());
     </div>
     <div>
       <div class="transition text-black/30 dark:text-white/30 text-sm">
-        {i18n(I18nKey.publishedAt)}
+        {i18n(I18nKey.publishedAt, locale)}
       </div>
       <div class="transition text-black/75 dark:text-white/75 line-clamp-2">
         {formatDateToYYYYMMDD(pubDate)}
@@ -47,7 +50,7 @@ const postUrl = decodeURIComponent(Astro.url.toString());
     </div>
     <div>
       <div class="transition text-black/30 dark:text-white/30 text-sm">
-        {i18n(I18nKey.license)}
+        {i18n(I18nKey.license, locale)}
       </div>
       <a
         href={licenseConf.url}

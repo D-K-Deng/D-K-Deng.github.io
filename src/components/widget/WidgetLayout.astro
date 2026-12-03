@@ -10,8 +10,10 @@ interface Props {
   collapsedHeight?: string;
   class?: string;
   style?: string;
+  locale?: string;
 }
 const { id, name, isCollapsed, collapsedHeight, style } = Astro.props;
+const locale = Astro.props.locale || "en";
 const className = Astro.props.class;
 ---
 
@@ -43,7 +45,7 @@ const className = Astro.props.class;
         <button class="btn-plain rounded-lg w-full h-9">
           <div class="text-[var(--primary)] flex items-center justify-center gap-2 -translate-x-2">
             <Icon name="material-symbols:more-horiz" class="text-[1.75rem]" />{" "}
-            {i18n(I18nKey.more)}
+            {i18n(I18nKey.more, locale)}
           </div>
         </button>
       </div>

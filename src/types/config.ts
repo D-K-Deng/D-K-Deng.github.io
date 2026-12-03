@@ -45,6 +45,7 @@ export type NavBarLink = {
 	name: string;
 	url: string;
 	external?: boolean;
+	id?: "home" | "timeline" | "series" | "about" | string;
 };
 
 export type NavBarConfig = {
