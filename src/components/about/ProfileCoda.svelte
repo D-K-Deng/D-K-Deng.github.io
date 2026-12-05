@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { tweened } from "svelte/motion";
   import { quintOut } from "svelte/easing";
   import { profilePlaces } from "./profilePlaces";
@@ -15,26 +16,187 @@
     ["#bfcebd", "#1b3a32"],
   ];
   let selected = count - 1;
+  let displayed = selected;
   let target = selected;
   const position = tweened(target);
   export let turned = false;
   export let magnified = false;
-  $: city = places[selected];
+  $: city = places[displayed];
   $: art = "/image/studies/postcard-" + city.image + ".webp";
   let drag:
     | { x: number; y: number; value: number; span: number; moving: boolean }
     | undefined;
   let flipButton: HTMLButtonElement;
+  let letter: HTMLDivElement;
+  let paper: HTMLDivElement;
+  let landmark: HTMLImageElement;
+  const slots: HTMLButtonElement[] = [];
+  let exchange: Animation[] = [];
   $: lang = zh ? 0 : 1;
+
+  // The live piano stays mounted. Carry the selected landmark across the deck
+  // and let it settle into the stamp, or the large illustration on the reverse.
+  function exchangeCards(next: number, direction: number) {
+    for (const animation of exchange) animation.cancel();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      displayed = next;
+      return;
+    }
+    const mobile = matchMedia("(max-width: 760px)").matches;
+    const frame = letter.getBoundingClientRect();
+    const source = slots[next].getBoundingClientRect();
+    const image = slots[next].querySelector("img")!;
+    const padding = parseFloat(getComputedStyle(image).paddingLeft);
+    const start = image.getBoundingClientRect();
+    const dx = source.left + source.width / 2 - frame.left - frame.width / 2;
+    const dy = source.top + source.height / 2 - frame.top - frame.height / 2;
+    const tilt = mobile ? 0 : direction * 5;
+    const lift = `translate(${dx * 0.18}px, ${mobile ? dy * 0.16 : -frame.height * 0.055}px) rotate(${-direction * 3}deg) scale(.84)`;
+    const deckMove = { duration: 860, easing: "linear" };
+    const ease = "cubic-bezier(.22,.72,.16,1)";
+    const out = letter.animate(
+      [
+        { transform: "none", opacity: 1 },
+        {
+          transform: mobile
+            ? "translateY(19%) scale(.74)"
+            : `translateX(${-direction * 22}%) rotate(${-direction * 5}deg) scale(.74)`,
+          opacity: 0,
+        },
+      ],
+      { duration: 310, easing: "cubic-bezier(.4,0,.65,1)", fill: "forwards" },
+    );
+    const sheet = paper.animate(
+      [
+        {
+          transform: `translate(${dx}px, ${dy}px) rotate(${tilt}deg) scale(${source.width / frame.width},${source.height / frame.height})`,
+          opacity: 1,
+          easing: "cubic-bezier(.36,.02,.28,1)",
+        },
+        { offset: 0.36, transform: lift, opacity: 1, easing: ease },
+        { offset: 0.76, transform: "none", opacity: 0 },
+        { transform: "none", opacity: 0 },
+      ],
+      deckMove,
+    );
+    const size = Math.min(frame.width, frame.height) * 0.42;
+    const middle = {
+      left: (frame.width - size) / 2 + dx * 0.18 + "px",
+      top:
+        (frame.height - size) / 2 +
+        (mobile ? dy * 0.16 : -frame.height * 0.055) +
+        "px",
+      width: size + "px",
+      height: size + "px",
+      transform: `rotate(${-direction * 3}deg)`,
+      opacity: 1,
+    };
+    const rise = landmark.animate(
+      [
+        {
+          left: start.left + padding - frame.left + "px",
+          top: start.top - frame.top + "px",
+          width: start.width - 2 * padding + "px",
+          height: start.height + "px",
+          transform: `rotate(${tilt}deg)`,
+          opacity: 1,
+        },
+        middle,
+      ],
+      {
+        duration: 310,
+        easing: "cubic-bezier(.36,.02,.28,1)",
+        fill: "forwards",
+      },
+    );
+    exchange = [out, sheet, rise];
+    out.onfinish = async () => {
+      displayed = next;
+      await tick();
+      out.cancel();
+      const destination = letter.querySelector<HTMLImageElement>(
+        turned ? ".illustration img" : ".front .stamp img",
+      )!;
+      const end = destination.getBoundingClientRect();
+      // The stamp has a perforated border and padding around the printed artwork.
+      const inset = turned
+        ? 0
+        : parseFloat(getComputedStyle(destination).paddingLeft) + 1;
+      const width = destination.clientWidth - 2 * inset;
+      const height = destination.clientHeight - 2 * inset;
+      const landing = {
+        left: end.left - frame.left + (end.width - width) / 2 + "px",
+        top: end.top - frame.top + (end.height - height) / 2 + "px",
+        width: width + "px",
+        height: height + "px",
+        transform: turned ? "none" : "rotate(6deg)",
+      };
+      const settle = letter.animate(
+        [
+          { transform: lift, opacity: 1 },
+          { transform: "none", opacity: 1 },
+        ],
+        { duration: 550, easing: ease },
+      );
+      const land = landmark.animate(
+        [
+          { ...middle, easing: "cubic-bezier(.36,.05,.18,1)" },
+          { ...landing, opacity: 1, offset: 0.76 },
+          { ...landing, opacity: 0 },
+        ],
+        { duration: 550 },
+      );
+      const reveal = destination.animate(
+        [
+          { opacity: 0 },
+          { opacity: 0, offset: 0.74 },
+          { opacity: 1, offset: 0.88 },
+        ],
+        { duration: 550 },
+      );
+      rise.cancel();
+      exchange = [sheet, settle, land, reveal];
+      // Let the landmark clear the address before the lettering appears.
+      if (turned) {
+        for (const text of letter.querySelectorAll(
+          ".illustration strong, .illustration span, .address a",
+        )) {
+          exchange.push(
+            text.animate(
+              [
+                { opacity: 0, transform: "translateY(7px)" },
+                { opacity: 1, transform: "none" },
+              ],
+              { delay: 210, duration: 320, easing: ease, fill: "backwards" },
+            ),
+          );
+        }
+      } else {
+        exchange.push(
+          letter.querySelector(".front .postmark")!.animate(
+            [
+              { opacity: 0, scale: 1.45 },
+              { opacity: 0.9, scale: 0.94, offset: 0.7 },
+              { opacity: 0.76, scale: 1 },
+            ],
+            { delay: 340, duration: 200, fill: "backwards" },
+          ),
+        );
+      }
+    };
+  }
 
   function choose(index: number) {
     const distance = (index - selected + count) % count;
-    target += distance > count / 2 ? distance - count : distance;
-    selected = (index + count) % count;
+    const delta = distance > count / 2 ? distance - count : distance;
+    const next = (index + count) % count;
+    if (delta) exchangeCards(next, Math.sign(delta));
+    target += delta;
+    selected = next;
     position.set(target, {
       duration: matchMedia("(prefers-reduced-motion: reduce)").matches
         ? 0
-        : 680,
+        : 860,
       easing: quintOut,
     });
   }
@@ -118,8 +280,8 @@
 
 <div
   class="deck"
-  style:--wash={themes[selected][0]}
-  style:--ink={themes[selected][1]}
+  style:--wash={themes[displayed][0]}
+  style:--ink={themes[displayed][1]}
 >
   <div
     class="wings"
@@ -134,6 +296,7 @@
       <button
         type="button"
         class="postcard-slot"
+        bind:this={slots[index]}
         data-city={place.image}
         style={arrange(index, $position)}
         aria-label={place.name[lang]}
@@ -155,7 +318,22 @@
       </button>
     {/each}
   </div>
-  <div class="letter">
+  <div class="transfer" aria-hidden="true">
+    <div
+      class="travelling-paper"
+      bind:this={paper}
+      style:--wash={themes[selected][0]}
+      style:--ink={themes[selected][1]}
+    >
+      <span>{places[selected].name[lang]}</span>
+    </div>
+    <img
+      bind:this={landmark}
+      src={"/image/studies/postcard-" + places[selected].image + ".webp"}
+      alt=""
+    />
+  </div>
+  <div class="letter" bind:this={letter}>
     <div id="postcard-faces" class="postcard" class:turned>
       <div class="face front" inert={turned} aria-hidden={turned}>
         {@render children()}
@@ -172,12 +350,6 @@
               {@render cancellation()}
             </div>
           {/key}
-          <img
-            class="autograph"
-            src="/image/studies/studio-signature.webp"
-            alt={zh ? "邓兆文的签名" : "Zhaowen Deng’s signature"}
-            loading="lazy"
-          />
         </div>
       </div>
       <div class="face back" inert={!turned} aria-hidden={!turned}>
@@ -198,16 +370,16 @@
             {@render cancellation()}
           </div>
           <a href="mailto:d2862162699@gmail.com">
-            {zh ? "写一封回信" : "Write back"} ↗
+            {zh ? "邮箱" : "Email"} ↗
             <span>d2862162699@<wbr />gmail.com</span>
           </a>
-          <img
-            class="autograph"
-            src="/image/studies/studio-signature.webp"
-            alt={zh ? "邓兆文的签名" : "Zhaowen Deng’s signature"}
-            loading="lazy"
-          />
         </div>
+        <img
+          class="autograph"
+          src="/image/studies/studio-signature.webp"
+          alt={zh ? "邓兆文的签名" : "Zhaowen Deng’s signature"}
+          loading="lazy"
+        />
       </div>
     </div>
     <button
@@ -236,8 +408,8 @@
           ? "回到钢琴"
           : "Back to piano"
         : zh
-          ? "翻面回信"
-          : "Flip to write back"}
+          ? "联系我"
+          : "Get in touch"}
     </button>
   </div>
 </div>
@@ -342,6 +514,30 @@
   }
   .postcard-slot[aria-pressed="true"] {
     pointer-events: none;
+    visibility: hidden;
+  }
+  .transfer {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--card-h);
+    z-index: 2;
+    pointer-events: none;
+  }
+  .travelling-paper,
+  .transfer img {
+    position: absolute;
+    opacity: 0;
+  }
+  .travelling-paper {
+    inset: 0;
+    border: 8px solid var(--stock);
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--wash) 64%, #fbf8ef);
+    box-shadow: 0 24px 55px -15px #16181f59;
+  }
+  .transfer img {
+    object-fit: contain;
+    max-width: none;
   }
   .letter {
     position: absolute;
@@ -378,6 +574,15 @@
     outline: 1px solid color-mix(in srgb, var(--profile-ink) 11%, transparent);
     transition: background-color 0.6s;
   }
+  .travelling-paper span {
+    position: absolute;
+    inset: auto 0 9%;
+    text-align: center;
+    color: var(--ink);
+    font-size: clamp(20px, 3cqw, 35px);
+    font-weight: 500;
+  }
+  .travelling-paper::after,
   .face::after {
     content: "";
     position: absolute;
@@ -408,7 +613,9 @@
   }
   :global(html.dark) .greeting,
   :global(html.dark) .flip:not(.overKeys) {
-    text-shadow: 0 1px 3px #000b, 0 0 10px #0007;
+    text-shadow:
+      0 1px 3px #000b,
+      0 0 10px #0007;
   }
   h2 {
     margin: 0;
@@ -422,17 +629,17 @@
     margin-top: 0.14em;
   }
   .autograph {
-    width: 19%;
+    width: 27%;
     height: auto;
     display: block;
-  }
-  .print .autograph {
     position: absolute;
     bottom: 5%;
     left: 4%;
+    pointer-events: none;
   }
   :global(html.dark) .autograph {
     content: url("/image/studies/studio-signature-dark.webp");
+    filter: brightness(1.45) drop-shadow(0 1px 2px #0009);
   }
   .postage {
     position: absolute;
@@ -562,9 +769,6 @@
     padding: 0.4em 0;
     border-bottom: 1px solid var(--profile-rule);
   }
-  .address .autograph {
-    width: 48%;
-  }
   .deck :is(a, button):focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 2px;
@@ -610,9 +814,6 @@
     .postcard-slot span {
       font-size: clamp(11px, 3cqw, 14px);
     }
-    .postcard-slot[aria-pressed="true"] {
-      visibility: hidden;
-    }
     .postage {
       width: 15%;
       top: 4%;
@@ -629,9 +830,9 @@
       margin: 0;
       font-size: clamp(20px, 6cqw, 28px);
     }
-    .print .autograph {
-      width: 26%;
-      bottom: 5%;
+    .autograph {
+      width: 40%;
+      left: 7.7%;
     }
     .flip {
       bottom: 2%;
@@ -662,9 +863,6 @@
       justify-content: flex-start;
       padding: 6% 4% 0;
       gap: 6%;
-    }
-    .address .autograph {
-      width: 27%;
     }
     .address a span {
       font-size: 14px;

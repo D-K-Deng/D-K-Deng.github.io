@@ -2,7 +2,7 @@ export const profilePlaces = [
   {
     name: ["成都", "Chengdu"],
     image: "chengdu",
-    landmark: ["成都红油火锅", "Chengdu hot pot"],
+    landmark: ["成都红油火锅", "Chengdu Hot Pot"],
     coordinates: ["北纬30°34′ · 东经104°04′", "30°34′ N · 104°04′ E"],
     school: ["故里与启程", "Sichuan"],
     story: [
