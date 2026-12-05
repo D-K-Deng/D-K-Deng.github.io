@@ -4,6 +4,7 @@
   import { profilePlaces } from "./profilePlaces";
 
   export let zh: boolean;
+  export let children: import("svelte").Snippet;
   const places = profilePlaces;
   const count = places.length;
   const themes = [
@@ -16,11 +17,14 @@
   let selected = count - 1;
   let target = selected;
   const position = tweened(target);
-  let turned = false;
+  export let turned = false;
+  export let magnified = false;
+  $: city = places[selected];
+  $: art = "/image/studies/postcard-" + city.image + ".webp";
   let drag:
     | { x: number; y: number; value: number; span: number; moving: boolean }
     | undefined;
-  const cardButtons: HTMLButtonElement[] = [];
+  let flipButton: HTMLButtonElement;
   $: lang = zh ? 0 : 1;
 
   function choose(index: number) {
@@ -45,7 +49,7 @@
     if (!(event.key in choices)) return;
     event.preventDefault();
     choose(choices[event.key]);
-    cardButtons[selected].focus({ preventScroll: true });
+    flipButton.focus({ preventScroll: true });
   }
 
   function arrange(index: number, value: number) {
@@ -56,29 +60,19 @@
     const to = (from + 1) % count;
     const mix = (slots: readonly number[]) =>
       slots[from] + (slots[to] - slots[from]) * (cursor - from);
-    const x = mix([0, 0.68, 1.09, -1.09, -0.68]);
     const depth = mix([0, 1, 2, 2, 1]);
-    const side = mix([0, 1, 1, -1, -1]);
-    // On a narrow screen, two real cards sit above the selected one and two below.
-    const mobileX = mix([0, -0.28, 0.28, -0.28, 0.28]);
-    const mobileY = mix([0, 0.83, 0.83, -0.83, -0.83]);
-    const preview = Math.min(depth, 1);
     return [
-      `--x:${x}`,
-      `--depth:${depth}`,
-      `--preview:${preview}`,
-      `--scale:${mix([1, 0.71, 0.5, 0.5, 0.71])}`,
-      `--yaw:${-x * 14}deg`,
-      `--roll:${side * (depth + 1.8)}deg`,
-      `--mobile-x:${mobileX}`,
-      `--mobile-y:${mobileY}`,
-      `--art-x:${Math.min(side, 0) * 61}%`,
+      `--x:${mix([0, 0.564, 0.746, -0.746, -0.564])}`,
+      `--mobile-x:${mix([0, 0.5, 1.5, -1.5, -0.5])}`,
+      `--show:${Math.min(depth, 1)}`,
+      `--shift:${mix([0, 17, 15, -15, -17])}%`,
+      `--scale:${mix([1, 1, 0.87, 0.87, 1])}`,
+      `--roll:${mix([0, 3, 7, -7, -3])}deg`,
       `z-index:${100 - Math.round(35 * depth)}`,
       `--wash:${themes[index][0]}`,
       `--ink:${themes[index][1]}`,
     ].join(";");
   }
-
   function startSwipe(event: PointerEvent) {
     if (event.button !== 0 || !event.isPrimary) return;
     const scene = event.currentTarget as HTMLElement;
@@ -88,7 +82,7 @@
       x: event.clientX,
       y: event.clientY,
       value: $position,
-      span: width * 0.7,
+      span: Math.max(100, width * 0.7),
       moving: false,
     };
   }
@@ -122,10 +116,13 @@
   }
 </script>
 
-<div class="coda">
+<div
+  class="deck"
+  style:--wash={themes[selected][0]}
+  style:--ink={themes[selected][1]}
+>
   <div
-    class="card-scene"
-    id="postcard-faces"
+    class="wings"
     role="group"
     aria-label={zh ? "旅途明信片" : "Travel postcards"}
     on:pointerdown={startSwipe}
@@ -134,169 +131,230 @@
     on:pointercancel={endSwipe}
   >
     {#each places as place, index (place.image)}
-      {@const active = index === selected}
-      {@const picture = !active || turned}
-      <div
-        class="postcard-slot"
-        data-active={active}
-        data-city={place.image}
-        class:right-wing={Math.sin(((index - selected) * Math.PI * 2) / count) >
-          0}
-        style={arrange(index, $position)}
-      >
-        <div class="postcard" class:turned={picture}>
-          <div
-            class="face address-side"
-            inert={!active || picture}
-            aria-hidden={!active || picture}
-          >
-            <div class="signoff">
-              <h2>
-                {zh ? "寄自" : "From"}<br />{place.name[lang]}{zh ? "" : "."}
-              </h2>
-              <img
-                class="autograph"
-                src="/image/studies/studio-signature.webp"
-                alt={zh ? "邓兆文的签名" : "Zhaowen Deng’s signature"}
-                loading="lazy"
-              />
-            </div>
-            <div class="address">
-              <div class="postage" aria-hidden="true">
-                <div class="stamp">
-                  <div class="stamp-ink">
-                    <img
-                      src="/image/studies/postcard-octopus.webp"
-                      alt=""
-                      loading="lazy"
-                    />
-                  </div>
-                </div>
-                <svg
-                  class="postmark"
-                  viewBox="0 0 116 50"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.1"
-                >
-                  <circle cx="24" cy="25" r="19" /><circle
-                    cx="24"
-                    cy="25"
-                    r="15.5"
-                    stroke-dasharray="32 4 39 22"
-                  />
-                  {#each [0, 6, 12, 18] as y}<path
-                      d="M44 16C57 7 68 20 81 14S99 8 114 13"
-                      transform={"translate(0 " + y + ")"}
-                    />{/each}
-                </svg>
-              </div>
-              <a class="reply" href="mailto:d2862162699@gmail.com"
-                ><span>{zh ? "回信" : "Write back"} ↗</span><span class="email"
-                  >d2862162699@<wbr />gmail.com</span
-                ></a
-              >
-            </div>
-          </div>
-          <div
-            class="face picture-side"
-            inert={!active || !picture}
-            aria-hidden={!active || !picture}
-          >
-            <div class="picture-border">
-              <div class="legend">
-                <span
-                  >{place.image === "hanover"
-                    ? place.school[lang]
-                    : place.name[lang]}</span
-                ><strong>{place.landmark[lang]}</strong>
-              </div>
-              <img
-                class="souvenir"
-                src={"/image/studies/postcard-" + place.image + ".webp"}
-                alt=""
-                loading="lazy"
-                draggable="false"
-              />
-            </div>
-          </div>
-        </div>
-        <button
-          type="button"
-          class="card-choice"
-          class:peek={!active}
-          bind:this={cardButtons[index]}
-          aria-label={place.name[lang]}
-          aria-pressed={active}
-          on:click={() => choose(index)}
-          on:keydown={(event) => key(event, index)}
-        ></button>
-      </div>
-    {/each}
-  </div>
-  <div class="controls">
-    <div class="card-actions">
       <button
         type="button"
-        class="flip"
-        aria-pressed={turned}
-        aria-controls="postcard-faces"
-        on:click={() => (turned = !turned)}
+        class="postcard-slot"
+        data-city={place.image}
+        style={arrange(index, $position)}
+        aria-label={place.name[lang]}
+        aria-pressed={index === selected}
+        tabindex={index === selected ? -1 : 0}
+        on:click={(event) => {
+          choose(index);
+          if (event.detail === 0) flipButton.focus({ preventScroll: true });
+        }}
+        on:keydown={(event) => key(event, index)}
       >
-        <svg
-          viewBox="0 0 24 20"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.35"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-          ><path d="m5 5 13-1 1 9-13 1z" /><path
-            d="M3 11c-3 4 4 7 11 6m-3-2 3 2-2 2"
-          /></svg
-        >
-        {zh ? "翻转明信片" : "Turn the postcard over"}
+        <img
+          draggable="false"
+          loading="lazy"
+          src={"/image/studies/postcard-" + place.image + ".webp"}
+          alt=""
+        />
+        <span>{place.name[lang]}</span>
       </button>
-      <a data-no-swup href="#profile"
-        >{zh ? "回到开头" : "Back to the start"} ↑</a
-      >
+    {/each}
+  </div>
+  <div class="letter">
+    <div id="postcard-faces" class="postcard" class:turned>
+      <div class="face front" inert={turned} aria-hidden={turned}>
+        {@render children()}
+        <div class="print" class:faded={magnified}>
+          {#key city.image}
+            <div class="greeting" aria-live="polite">
+              <span>{zh ? "寄自" : "From"}</span>
+              <h2>{city.name[lang]}</h2>
+            </div>
+            <div class="postage">
+              <div class="stamp">
+                <img src={art} alt={city.landmark[lang]} />
+              </div>
+              {@render cancellation()}
+            </div>
+          {/key}
+          <img
+            class="autograph"
+            src="/image/studies/studio-signature.webp"
+            alt={zh ? "邓兆文的签名" : "Zhaowen Deng’s signature"}
+            loading="lazy"
+          />
+        </div>
+      </div>
+      <div class="face back" inert={!turned} aria-hidden={!turned}>
+        <div class="illustration">
+          <img src={art} alt="" loading="lazy" />
+          <strong>{city.landmark[lang]}</strong>
+          <span>{city.name[lang]}</span>
+        </div>
+        <div class="address">
+          <div class="postage">
+            <div class="stamp octopus">
+              <img
+                src="/image/studies/postcard-octopus.webp"
+                alt=""
+                loading="lazy"
+              />
+            </div>
+            {@render cancellation()}
+          </div>
+          <a href="mailto:d2862162699@gmail.com">
+            {zh ? "写一封回信" : "Write back"} ↗
+            <span>d2862162699@<wbr />gmail.com</span>
+          </a>
+          <img
+            class="autograph"
+            src="/image/studies/studio-signature.webp"
+            alt={zh ? "邓兆文的签名" : "Zhaowen Deng’s signature"}
+            loading="lazy"
+          />
+        </div>
+      </div>
     </div>
+    <button
+      class="flip"
+      bind:this={flipButton}
+      on:keydown={(event) => key(event, selected)}
+      class:overKeys={magnified && !turned}
+      type="button"
+      aria-pressed={turned}
+      aria-controls="postcard-faces"
+      on:click={() => (turned = !turned)}
+    >
+      <svg
+        viewBox="0 0 24 20"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.35"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m5 5 13-1 1 9-13 1zM3 11c-3 4 4 7 11 6m-3-2 3 2-2 2" />
+      </svg>
+      {turned
+        ? zh
+          ? "回到钢琴"
+          : "Back to piano"
+        : zh
+          ? "翻面回信"
+          : "Flip to write back"}
+    </button>
   </div>
 </div>
 
+{#snippet cancellation()}
+  <svg
+    class="postmark"
+    viewBox="0 0 116 50"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.1"
+    aria-hidden="true"
+  >
+    <circle cx="24" cy="25" r="19" /><circle
+      cx="24"
+      cy="25"
+      r="15.5"
+      stroke-dasharray="32 4 39 22"
+    />
+    {#each [0, 6, 12, 18] as y}
+      <path
+        d="M44 16C57 7 68 20 81 14S99 8 114 13"
+        transform={"translate(0 " + y + ")"}
+      />
+    {/each}
+  </svg>
+{/snippet}
+
 <style>
-  .coda {
-    --card-w: min(48rem, 36vw, 90svh);
-    --stock: color-mix(in srgb, var(--profile-paper) 97%, #a59268);
-    width: 100%;
-    color: var(--profile-ink);
-    padding-block: clamp(2rem, 5svh, 5rem) max(7rem, 12svh);
-    overflow: clip;
-  }
-  .card-scene {
+  .deck {
+    --card-w: min(54vw, 105svh, 72rem);
+    --card-h: min(calc(var(--card-w) * 0.64), 60svh);
+    --stock: color-mix(in srgb, var(--profile-paper) 96%, #b89d65);
+    --tint: color-mix(in srgb, var(--wash) 24%, var(--stock));
+    width: var(--card-w);
+    height: var(--card-h);
+    margin-inline: auto;
     position: relative;
     isolation: isolate;
-    display: grid;
-    place-items: center;
-    height: calc(var(--card-w) / 1.83 + 3rem);
+    container-type: inline-size;
+  }
+  button {
+    border: 0;
+    padding: 0;
+    font: inherit;
+    cursor: pointer;
+    color: inherit;
+    background: transparent;
+  }
+  .wings {
+    position: absolute;
+    inset: 0;
     touch-action: pan-y pinch-zoom;
     user-select: none;
+    isolation: isolate;
+  }
+  .postcard-slot,
+  .face {
+    box-sizing: border-box;
+    border: 1px solid color-mix(in srgb, var(--profile-ink) 11%, transparent);
+    border-radius: 3px;
+    box-shadow:
+      0 2px 4px #1f201817,
+      0 16px 34px -18px #191e2340,
+      0 40px 64px -42px #191e2338;
   }
   .postcard-slot {
-    grid-area: 1/1;
-    width: var(--card-w);
-    aspect-ratio: 1.83;
-    position: relative;
-    perspective: 80rem;
-    transform: translate3d(calc(var(--x) * 100%), calc(var(--depth) * -6%), 0)
-      perspective(85rem) rotateY(var(--yaw)) rotateZ(var(--roll))
-      scale(var(--scale));
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 32%;
+    height: 63%;
+    transform: translate(-50%, -50%) translateX(calc(var(--x) * 312.5%))
+      rotate(var(--roll)) scale(var(--scale));
+    background: color-mix(in srgb, var(--wash) 64%, #fbf8ef);
+    color: var(--ink);
+    border: clamp(5px, 0.68cqw, 10px) solid var(--stock);
+    outline: 1px solid color-mix(in srgb, var(--profile-ink) 10%, transparent);
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 2cqw;
+  }
+  .postcard-slot img,
+  .postcard-slot span {
+    transform: translateX(var(--shift));
+    width: 100%;
+  }
+  .postcard-slot img {
+    height: 14cqw;
+    object-fit: contain;
+    box-sizing: border-box;
+    padding-inline: 23%;
+    transition: scale 0.32s;
+  }
+  .postcard-slot:hover img {
+    scale: 1.05;
+  }
+  .postcard-slot span {
+    font-size: clamp(14px, 2.05cqw, 23px);
+    font-weight: 500;
+  }
+  .postcard-slot[aria-pressed="true"] {
+    pointer-events: none;
+  }
+  .letter {
+    position: absolute;
+    inset: 0;
+    perspective: 100rem;
+    z-index: 1;
+    pointer-events: none;
   }
   .postcard {
     position: absolute;
     inset: 0;
     transform-style: preserve-3d;
-    transition: transform 0.65s cubic-bezier(0.4, 0.02, 0.16, 1);
+    transition: transform 0.72s cubic-bezier(0.42, 0.04, 0.16, 1);
   }
   .postcard.turned {
     transform: rotateY(180deg);
@@ -304,306 +362,324 @@
   .face {
     position: absolute;
     inset: 0;
-    box-sizing: border-box;
     overflow: hidden;
     backface-visibility: hidden;
-    border: 1px solid var(--profile-rule);
-    border-radius: 2px;
     background: var(--stock);
-    box-shadow:
-      0 1px 3px #19251a18,
-      0 15px 26px -18px #19251a44,
-      0 30px 50px -37px #19251a58;
+    pointer-events: auto;
   }
-  .address-side {
-    display: grid;
-    grid-template-columns: 1.06fr 1fr;
-    padding: 5% 5.5%;
+  .face[inert] {
+    pointer-events: none;
   }
-  .signoff,
-  .address {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
+  .front {
+    background:
+      radial-gradient(ellipse at 50% 35%, var(--stock), transparent 76%),
+      var(--tint);
+    border: clamp(6px, 1cqw, 12px) solid var(--stock);
+    outline: 1px solid color-mix(in srgb, var(--profile-ink) 11%, transparent);
+    transition: background-color 0.6s;
   }
-  .signoff {
-    padding-right: 6%;
-    container-type: inline-size;
+  .face::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: url("./paper-grain.webp") repeat;
+    background-size: 360px;
+    mix-blend-mode: multiply;
+    opacity: 0.085;
+  }
+  .print {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    transition: opacity 0.25s;
+  }
+  .print.faded {
+    opacity: 0;
+  }
+  .greeting {
+    position: absolute;
+    top: 6%;
+    left: 4%;
+    animation: ink 0.44s ease-out;
+  }
+  .greeting span {
+    font-size: clamp(14px, 1.9cqw, 22px);
+  }
+  :global(html.dark) .greeting,
+  :global(html.dark) .flip:not(.overKeys) {
+    text-shadow: 0 1px 3px #000b, 0 0 10px #0007;
   }
   h2 {
-    font-size: min(20cqi, 4.7rem);
-    letter-spacing: -0.063em;
-    line-height: 0.99;
     margin: 0;
+    font-size: clamp(26px, 4.6cqw, 55px);
     font-weight: 600;
+    letter-spacing: -0.055em;
+    line-height: 1.12;
   }
   h2:lang(zh-CN) {
-    line-height: 1.13;
-    letter-spacing: -0.055em;
+    letter-spacing: -0.03em;
+    margin-top: 0.14em;
   }
   .autograph {
-    display: block;
-    width: 77%;
-    max-width: 13rem;
+    width: 19%;
     height: auto;
+    display: block;
+  }
+  .print .autograph {
+    position: absolute;
+    bottom: 5%;
+    left: 4%;
   }
   :global(html.dark) .autograph {
     content: url("/image/studies/studio-signature-dark.webp");
   }
-  .address {
-    border-left: 1px solid var(--profile-rule);
-    padding-left: 9%;
-  }
   .postage {
-    position: relative;
-    align-self: flex-end;
-    width: 33%;
+    position: absolute;
+    right: 4%;
+    top: 6%;
+    width: 10%;
+    animation: ink 0.44s ease-out;
   }
   .stamp {
-    padding: 8%;
-    transform: rotate(4deg);
-    background: #d2c1df;
+    padding: 9%;
+    transform: rotate(6deg);
+    background: #fdf9ec;
     mask:
       linear-gradient(#000 0 0) center / calc(100% - 5px) calc(100% - 5px)
         no-repeat,
       radial-gradient(
           circle at 2.5px 2.5px,
-          transparent 1.7px,
-          #000 2.1px
+          transparent 1.65px,
+          #000 2px
         ) -2.5px -2.5px /
         5px 5px;
   }
-  .stamp-ink {
-    aspect-ratio: 0.85;
-    display: grid;
-    place-items: center;
-    background: #f6edf8;
-    border: 1px solid #9981a7;
-  }
   .stamp img {
-    width: 87%;
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    aspect-ratio: 0.85;
+    object-fit: contain;
+    padding: 6%;
+    border: 1px solid #24262630;
+    background: var(--wash);
+  }
+  .octopus img {
+    background: #e9dff0;
   }
   .postmark {
     position: absolute;
-    width: 140%;
-    top: 50%;
-    right: 50%;
-    transform: rotate(-10deg);
+    width: 148%;
+    right: 52%;
+    top: 54%;
+    transform: rotate(-11deg);
     color: var(--profile-muted);
+    opacity: 0.76;
   }
-  .reply {
-    display: grid;
-    align-content: end;
-    width: fit-content;
-    max-width: 100%;
-    min-height: 44px;
-    gap: 0.3rem;
-    padding-bottom: 0.45rem;
-    border-bottom: 1px solid var(--profile-rule);
-    color: inherit;
-    text-decoration: none;
-    font-size: clamp(0.88rem, 1.04vw, 1.06rem);
-    user-select: text;
-  }
-  .email {
-    color: var(--profile-muted);
-    overflow-wrap: anywhere;
-  }
-  .picture-side {
-    padding: 2%;
-    transform: rotateY(180deg);
-  }
-  .picture-border {
-    height: 100%;
-    box-sizing: border-box;
-    display: grid;
-    grid-template-columns: 41% 59%;
-    align-items: center;
-    padding: 3% 4%;
-    background: color-mix(in srgb, var(--wash) 49%, #f5f3e9);
-    color: var(--ink);
-  }
-  .legend {
-    display: grid;
-    gap: 0.55rem;
-    align-content: center;
-    padding-inline-start: 5%;
-  }
-  .legend span {
-    font-size: clamp(0.78rem, 1.03vw, 1rem);
-  }
-  .legend strong {
-    font-weight: 600;
-    font-size: clamp(1.6rem, 3.15vw, 3.4rem);
-    line-height: 1.04;
-    letter-spacing: -0.04em;
-    text-wrap: balance;
-  }
-  .legend strong:lang(zh-CN) {
-    line-height: 1.18;
-  }
-  .souvenir {
-    width: 100%;
-    max-height: 100%;
-    object-fit: contain;
-  }
-  .card-choice {
+  .flip {
     position: absolute;
-    inset: 0;
-    border: none;
-    background: none;
-    cursor: pointer;
-  }
-  .card-choice[aria-pressed="true"] {
-    pointer-events: none;
-  }
-  :global(html.dark) .picture-border {
-    background: color-mix(in srgb, var(--wash) 18%, #161b20);
-    color: color-mix(in srgb, var(--wash) 50%, white);
-  }
-  .controls {
-    margin-inline: auto;
-    width: var(--card-w);
-  }
-  .controls button,
-  .controls a {
-    font: inherit;
-    color: var(--profile-muted);
-    cursor: pointer;
-    background: none;
-    border: 0;
-    text-decoration: none;
-    min-height: 44px;
-  }
-  .card-actions {
+    bottom: 4%;
+    right: 4%;
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    margin-top: 0.6rem;
-  }
-  .card-actions a,
-  .card-actions button {
-    display: inline-flex;
-    align-items: center;
-    padding: 0;
-    gap: 0.45rem;
-    font-size: 0.92rem;
+    gap: 0.5em;
+    min-height: 44px;
+    font-size: clamp(13px, 1.55cqw, 17px);
+    pointer-events: auto;
   }
   .flip svg {
-    width: 1.35em;
+    width: 1.4em;
   }
-  .controls :is(a, button):hover {
-    color: var(--profile-ink);
+  .flip.overKeys {
+    padding-inline: 12px;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--profile-paper) 93%, transparent);
+    box-shadow: 0 2px 15px #0002;
   }
-  .coda :is(a, button):focus-visible {
+  .flip:hover,
+  .address a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .back {
+    transform: rotateY(180deg);
+    background:
+      radial-gradient(
+        ellipse at 24% 42%,
+        color-mix(in srgb, var(--wash) 10%, transparent),
+        transparent 78%
+      ),
+      var(--stock);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 4%;
+    gap: 4%;
+  }
+  .illustration {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 5%;
+    text-align: center;
+    min-height: 0;
+  }
+  .illustration img {
+    width: 85%;
+    height: 58%;
+    object-fit: contain;
+    margin-bottom: 6%;
+  }
+  .illustration strong {
+    font-size: clamp(19px, 2.8cqw, 34px);
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  .illustration span {
+    margin-top: 0.55rem;
+    color: var(--profile-muted);
+  }
+  .address {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5%;
+  }
+  .address a {
+    font-size: clamp(18px, 2.8cqw, 34px);
+    color: inherit;
+    text-decoration: none;
+    width: fit-content;
+    max-width: 100%;
+  }
+  .address a span {
+    display: block;
+    font-size: clamp(13px, 1.85cqw, 22px);
+    color: var(--profile-muted);
+    overflow-wrap: anywhere;
+    padding: 0.4em 0;
+    border-bottom: 1px solid var(--profile-rule);
+  }
+  .address .autograph {
+    width: 48%;
+  }
+  .deck :is(a, button):focus-visible {
     outline: 2px solid currentColor;
-    outline-offset: 3px;
+    outline-offset: 2px;
   }
-  @media (min-width: 761px) {
-    .legend {
-      opacity: calc(1 - var(--preview));
-    }
-    .souvenir {
-      transform: translate(var(--art-x), calc(-6% * var(--preview)))
-        scale(calc(1 - 0.12 * var(--preview)));
-    }
-    .peek::after {
-      content: attr(aria-label);
-      position: absolute;
-      bottom: 10%;
-      left: 8%;
-      color: var(--ink);
-      font-size: clamp(1.5rem, 1.8vw, 1.9rem);
-      font-weight: 500;
-      opacity: clamp(0, calc((var(--depth) - 0.12) * 5), 1);
-    }
-    .right-wing .peek::after {
-      left: auto;
-      right: 8%;
-    }
-    :global(html.dark) .peek::after {
-      color: color-mix(in srgb, var(--wash) 50%, white);
+  @keyframes ink {
+    from {
+      opacity: 0;
+      translate: 0 6px;
     }
   }
   @media (max-width: 760px) {
-    .coda {
-      --card-w: min(83vw, 31rem, 59svh);
-      padding-block: 2rem max(5rem, 9svh);
+    .deck {
+      --card-w: min(91vw, 31rem);
+      --card-h: clamp(300px, 48svh, 510px);
+      height: calc(var(--card-h) + var(--card-w) * 0.29);
+      margin-bottom: 0;
     }
-    .card-scene {
-      height: calc(var(--card-w) / 1.34 * 2.22 + 0.75rem);
+    .letter {
+      bottom: auto;
+      height: var(--card-h);
+    }
+    .wings {
+      top: calc(var(--card-h) + 12px);
+      bottom: auto;
+      height: 24cqw;
     }
     .postcard-slot {
-      aspect-ratio: 1.34;
-      transform: translate3d(
-          calc(var(--mobile-x) * 100%),
-          calc(var(--mobile-y) * 100%),
-          0
-        )
-        rotate(calc(var(--mobile-x) * 9deg))
-        scale(calc(1 - var(--preview) * 0.5));
-    }
-    .controls {
-      width: min(calc(100% - 2 * var(--gutter)), 34rem);
-    }
-    .picture-border {
-      grid-template-columns: 42% 58%;
-      padding: 1% 3%;
-    }
-    .legend {
-      gap: 0.35rem;
-    }
-    .legend strong {
-      font-size: clamp(1.2rem, 4.8vw, 2.1rem);
-    }
-    .address-side {
-      padding: 6% 5%;
-      grid-template-columns: 0.96fr 1.04fr;
-    }
-    .postcard-slot[data-active="false"] .legend {
-      display: none;
-    }
-    .postcard-slot[data-active="false"] .picture-border {
-      display: grid;
-      grid-template-columns: 1fr;
-      place-items: center;
-      padding: 2% 4% 12%;
-    }
-    .postcard-slot[data-active="false"] .souvenir {
+      width: 23%;
       height: 100%;
-      width: 86%;
-      min-height: 0;
+      transform: translate(-50%, -50%) translateX(calc(var(--mobile-x) * 111%));
+      gap: 0;
+      border-width: 3px;
+      opacity: var(--show);
     }
-    .peek::after {
-      content: attr(aria-label);
-      position: absolute;
-      inset: auto 4% 5%;
-      color: var(--ink);
-      text-align: center;
-      font-size: 1.6rem;
-      font-weight: 500;
+    .postcard-slot img,
+    .postcard-slot span {
+      transform: none;
     }
-    :global(html.dark) .peek::after {
-      color: color-mix(in srgb, var(--wash) 50%, white);
+    .postcard-slot img {
+      height: 15cqw;
+      padding-inline: 10%;
     }
-    .address {
-      padding-left: 7%;
+    .postcard-slot span {
+      font-size: clamp(11px, 3cqw, 14px);
     }
-    .reply {
-      font-size: 0.86rem;
+    .postcard-slot[aria-pressed="true"] {
+      visibility: hidden;
     }
     .postage {
-      width: 43%;
+      width: 15%;
+      top: 4%;
+      right: 5%;
     }
-    .card-actions a,
-    .card-actions button {
-      font-size: 0.85rem;
+    .greeting {
+      top: 4%;
+      left: 5%;
+      display: flex;
+      align-items: baseline;
+      gap: 0.4rem;
+    }
+    .greeting h2 {
+      margin: 0;
+      font-size: clamp(20px, 6cqw, 28px);
+    }
+    .print .autograph {
+      width: 26%;
+      bottom: 5%;
+    }
+    .flip {
+      bottom: 2%;
+      right: 5%;
+    }
+    .back {
+      grid-template-columns: 1fr;
+      grid-template-rows: 50% auto;
+      gap: 0;
+    }
+    .illustration {
+      align-items: flex-start;
+      padding: 6%;
+    }
+    .illustration img {
+      height: 64%;
+      width: 55%;
+      margin-bottom: 2%;
+      object-position: left;
+    }
+    .illustration strong {
+      font-size: 17px;
+    }
+    .illustration span {
+      display: none;
+    }
+    .address {
+      justify-content: flex-start;
+      padding: 6% 4% 0;
+      gap: 6%;
+    }
+    .address .autograph {
+      width: 27%;
+    }
+    .address a span {
+      font-size: 14px;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .postcard {
+    .postcard,
+    .print,
+    .front,
+    .postcard-slot img {
       transition: none;
+    }
+    .greeting,
+    .postage {
+      animation: none;
     }
   }
 </style>

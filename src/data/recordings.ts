@@ -1,3 +1,14 @@
+import { writable } from "svelte/store";
+
+// Both About and the persistent player follow this one media clock.
+export const musicPlayer = writable<{
+  audio: HTMLAudioElement;
+  track: number;
+  start: () => void;
+  toggle: () => void;
+  choose: (index: number) => void;
+} | null>(null);
+
 export const recordings = [
   {
     en: "Baby Girl",

@@ -288,7 +288,7 @@ export function createVocalMicrophone(audio?: HTMLAudioElement | null) {
 
   // Every mark is one span of the actual recording, wrapped around the
   // curved body like a shallow laser engraving, above the suspension collar.
-  const peaks = recordingWaves[0].peaks;
+  const peaks = recordingWaves["/music/baby_girl.mp3"].peaks;
   const engraving: number[] = [];
   for (let i = 0; i < peaks.length; i++) {
     const a = -1.55 + ((i + 0.16) / peaks.length) * 3.1;

@@ -1,7 +1,7 @@
-// Entries follow the playlist order. Each bar is the 90th percentile of
+// Each bar is the 90th percentile of
 // 50 ms stereo RMS readings within one of 120 equal spans, on a 0–100 scale.
-export const recordingWaves = [
-  {
+export const recordingWaves: Record<string, {duration: number; peaks: number[]}> = {
+  "/music/baby_girl.mp3": {
     duration: 213.703,
     peaks: [
       27, 42, 52, 40, 58, 46, 66, 80, 90, 31, 65, 43, 46, 41, 71, 79, 79, 68,
@@ -13,7 +13,7 @@ export const recordingWaves = [
       95, 73, 70, 89, 89, 17, 26, 22, 27, 12, 6, 0,
     ],
   },
-  {
+  "/music/aiaiai.mp3": {
     duration: 213.213,
     peaks: [
       24, 18, 24, 19, 12, 18, 25, 29, 34, 50, 47, 47, 52, 47, 49, 44, 51, 57,
@@ -25,7 +25,7 @@ export const recordingWaves = [
       74, 49, 47, 49, 31, 31, 28, 20, 9, 1, 0, 0,
     ],
   },
-  {
+  "/music/3.mp3": {
     duration: 221.76,
     peaks: [
       10, 13, 10, 34, 36, 36, 27, 78, 67, 80, 73, 86, 89, 60, 77, 66, 77, 82,
@@ -37,4 +37,4 @@ export const recordingWaves = [
       92, 95, 91, 93, 82, 72, 66, 47, 36, 39, 21, 11,
     ],
   },
-];
+};

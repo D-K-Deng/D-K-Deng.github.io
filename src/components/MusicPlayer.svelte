@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { recordings } from "../data/recordings";
+  import { musicPlayer, recordings } from "../data/recordings";
 
   export let zh: boolean;
   let audio: HTMLAudioElement;
@@ -34,13 +34,21 @@
     applyVolume();
   }
 
-  function selectRecording(index: number, time = 0) {
+  function choose(index: number) {
+    if (index === track) return toggleSound();
+    pausedByListener = false;
+    localStorage.setItem("music-paused", "false");
+    selectRecording(index, 0, true);
+  }
+
+  function selectRecording(index: number, time = 0, resume = !audio.paused || audio.ended) {
     track = (index + recordings.length) % recordings.length;
     audio.src = recordings[track].src;
     audio.load();
     if (time > 0) audio.currentTime = time;
     applyVolume();
-    startSound();
+    musicPlayer.set({ audio, track, choose, start: startSound, toggle: toggleSound });
+    if (resume) startSound();
   }
 
   function restore() {
@@ -48,9 +56,11 @@
     pausedByListener = localStorage.getItem("music-paused") === "true";
     const saved = sessionStorage.getItem("music-track");
     const index = recordings.findIndex((song) => song.src === saved);
+    const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
     selectRecording(
       Math.max(0, index),
       index < 0 ? 0 : Number(sessionStorage.getItem("music-time")),
+      navigation.type !== "reload" && sessionStorage.getItem("music-playing") === "true",
     );
   }
 
@@ -63,14 +73,13 @@
     }
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
-    function onInteraction(event: Event) {
+    function closeOutside(event: Event) {
       if (event.target instanceof Node && !control.contains(event.target)) {
         volumeOpen = false;
-        startSound();
       }
     }
-    document.addEventListener("click", onInteraction, options);
-    document.addEventListener("keydown", onInteraction, options);
+    document.addEventListener("click", closeOutside, options);
+    document.addEventListener("keydown", closeOutside, options);
     // The same element keeps playing through Swup visits. Save only when
     // the browser actually leaves the document (reload or hard navigation).
     window.addEventListener(
@@ -78,6 +87,7 @@
       () => {
         sessionStorage.setItem("music-track", recordings[track].src);
         sessionStorage.setItem("music-time", String(audio.currentTime));
+        sessionStorage.setItem("music-playing", String(!audio.paused));
         audio.pause();
       },
       options,
@@ -102,6 +112,7 @@
     return () => {
       listeners.abort();
       locale.disconnect();
+      musicPlayer.set(null);
       audio.pause();
     };
   });
@@ -223,7 +234,7 @@
   <audio
     bind:this={audio}
     preload="none"
-    on:playing={() => (playing = true)}
+    on:play={() => (playing = true)}
     on:pause={() => (playing = false)}
     on:ended={() => selectRecording(track + 1)}
   ></audio>

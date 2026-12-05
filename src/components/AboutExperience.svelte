@@ -6,7 +6,7 @@
   import { profilePlaces } from "./about/profilePlaces";
   import { musicPhase } from "./about/studioSequence";
   import ProfileNotes from "./about/ProfileNotes.svelte";
-  import ProfileCoda from "./about/ProfileCoda.svelte";
+  import PianoCoda from "./about/PianoCoda.svelte";
   import PlayTally from "./about/PlayTally.svelte";
 
   export let locale = "en";
@@ -140,6 +140,10 @@
     preference();
     observer.observe(reading);
     measure();
+    // The staged travel section gains its scroll distance during hydration.
+    if (location.hash === "#piano" || location.hash === "#contact") {
+      requestAnimationFrame(() => contact.scrollIntoView({ behavior: "instant" }));
+    }
     phase = target;
     journey = stationTarget;
     window.addEventListener("scroll", readScroll, { passive: true });
@@ -226,7 +230,7 @@
       <PlayTally {zh} />
     </section>
     <footer bind:this={contact} id="contact">
-      <ProfileCoda {zh} />
+      <PianoCoda {zh} />
     </footer>
   </div>
 </div>
@@ -431,6 +435,8 @@
   }
   footer {
     display: grid;
+    scroll-margin-top: 3.75rem;
+    min-width: 0;
     align-items: center;
     min-height: calc(100svh - 3.75rem);
     margin-top: clamp(6rem, 20svh, 16rem);

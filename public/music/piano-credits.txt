@@ -1,0 +1,13 @@
+Salamander Grand Piano, recorded by Alexander Holm on a Yamaha C5
+Creative Commons Attribution 3.0 Unported
+https://creativecommons.org/licenses/by/3.0/
+
+Original instrument
+https://sfzinstruments.github.io/pianos/salamander/
+
+Recordings distributed by Tone.js
+https://github.com/Tonejs/audio/tree/master/salamander
+
+For this keyboard, 30 recordings were mixed to mono, trimmed, level-balanced
+and faded. Upper notes were filtered and the two highest samples retuned.
+The recordings share one MP3 file. Nearby keys transpose each recording.
