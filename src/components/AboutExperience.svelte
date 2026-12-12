@@ -23,7 +23,7 @@
   let legLength = 560;
   const lastPhase = musicPhase + 0.36;
   $: leg = Math.max(0, Math.min(4, Math.floor(journey)));
-  $: routePosition = Math.min(4, leg + easeBetween(journey - leg, 0.35, 0.89));
+  $: routePosition = Math.min(4, leg + easeBetween(journey - leg, 0.26, 0.93));
   $: routeIndex = Math.min(4, Math.max(0, Math.floor(journey + 0.1)));
   $: arrival =
     easeBetween(journey - routeIndex, -0.1, 0.035) *
@@ -142,7 +142,12 @@
     measure();
     // The staged travel section gains its scroll distance during hydration.
     if (location.hash === "#piano" || location.hash === "#contact") {
-      requestAnimationFrame(() => contact.scrollIntoView({ behavior: "instant" }));
+      target = lastPhase;
+      stationTarget = profilePlaces.length - 1;
+      requestAnimationFrame(() => {
+        contact.scrollIntoView({ behavior: "instant" });
+        readScroll();
+      });
     }
     phase = target;
     journey = stationTarget;
@@ -172,13 +177,13 @@
   style:--crossing={crossing}
   style:--close={closing}
 >
-  <div class="studio" class:offstage={closing >= 0.9} aria-hidden="true" style:opacity={1 - easeBetween(closing, 0.25, 0.9)}>
+  <div class="studio" class:offstage={closing >= 0.9} style:opacity={1 - easeBetween(closing, 0.25, 0.9)}>
     <div class="surface"></div>
     <div class="sculpture" class:wide-signature={phase < 0.88}>
       <ContinuumSculpture {zh} {phase} {routePosition} />
     </div>
-    {#if phase > 0.88 && phase < 1.42}
-      <span class="landmark-caption" style:opacity={arrival}
+    {#if staged && phase > 0.88 && phase < 1.42}
+      <span class="landmark-caption" aria-hidden="true" style:opacity={arrival}
         >{profilePlaces[routeIndex].landmark[zh ? 0 : 1]}</span
       >
     {/if}
@@ -483,7 +488,7 @@
       font-size: 0.68rem;
     }
     .intro {
-      min-height: max(630px, 95svh);
+      min-height: max(630px, 100svh);
     }
     .reading {
       z-index: 1;

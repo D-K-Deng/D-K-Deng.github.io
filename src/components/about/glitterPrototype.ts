@@ -105,12 +105,14 @@ export function createGlitterPrototype(zh: boolean) {
   );
 
   const fold = { value: 0.5 },
+    reflection = { value: 0.5 },
     speaker = { value: new T.Vector2() };
   screen.onBeforeCompile = (shader) => {
     shader.uniforms.fold = fold;
+    shader.uniforms.reflection = reflection;
     shader.uniforms.speaker = speaker;
     shader.fragmentShader =
-      "uniform float fold;\nuniform vec2 speaker;\n" +
+      "uniform float fold, reflection;\nuniform vec2 speaker;\n" +
       shader.fragmentShader.replace(
         "#include <map_fragment>",
         `#ifdef USE_MAP
@@ -122,7 +124,12 @@ export function createGlitterPrototype(zh: boolean) {
         vec4 texel = texture2D(map,p);
         float hinge = abs(vMapUv.x-.5);
         float shade = 1.-fold*(.14*exp(-130.*hinge)+.10*(1.-smoothstep(.47,.53,vMapUv.x)));
-        diffuseColor.rgb *= texel.rgb*shade;
+        // The two planes reflect the same softbox at different angles.
+        float plane = smoothstep(.485,.515,vMapUv.x) - .5;
+        float strip = vMapUv.x - .32*(vMapUv.y-.5) + fold*plane*.32 - reflection;
+        float light = .073*exp(-56.*strip*strip) + .022*exp(-490.*pow(abs(strip+.158),2.));
+        float lip = .083 * fold * exp(-260.*abs(hinge-.011));
+        diffuseColor.rgb *= mix(texel.rgb*shade,vec3(.96,.98,1.),light+lip);
       #endif`,
       );
   };
@@ -391,6 +398,11 @@ export function createGlitterPrototype(zh: boolean) {
     const open = T.MathUtils.smootherstep(progress, 0.02, 0.59);
     const leaving = T.MathUtils.smootherstep(progress, 0.67, 1.0);
     const angle = 1.22 - 0.93 * open + 0.48 * leaving;
+    reflection.value =
+      -0.12 +
+      1.25 * progress +
+      0.29 * pointerX +
+      0.12 * Math.sin(seconds * 0.56);
     setFold(angle + 0.043 * Math.sin(seconds * 0.71) + pointerX * 0.038);
     book.rotation.set(
       -0.09 - pointerY * 0.042,
@@ -427,8 +439,7 @@ export function createGlitterPrototype(zh: boolean) {
   }
   function pose(value: number) {
     progress = value;
-    animate(0, 0, 0);
   }
-  pose(0);
+  animate(0, 0, 0);
   return { group, pose, animate, ready };
 }

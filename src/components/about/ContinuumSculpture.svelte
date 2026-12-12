@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import type { startProjectStudio } from "./projectStudio";
   import { studioPoster } from "./studioSequence";
   import { profilePlaces } from "./profilePlaces";
@@ -7,7 +7,7 @@
   export let phase = 0;
   export let routePosition = 0;
   let canvas: HTMLCanvasElement;
-  let studio: Awaited<ReturnType<typeof startProjectStudio>>;
+  let studio: ReturnType<typeof startProjectStudio> | undefined;
   let painted = false;
   let staticHero = false;
   let preparing = true;
@@ -20,7 +20,13 @@
   onMount(() => {
     let active: AbortController;
     const preference = matchMedia("(prefers-reduced-motion: reduce)");
+    const visible = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      visible.disconnect();
+      void start();
+    });
     async function change() {
+      visible.disconnect();
       active?.abort();
       studio?.dispose();
       studio = undefined;
@@ -28,19 +34,28 @@
       staticHero = preference.matches;
       preparing = !preference.matches;
       if (preference.matches) return;
+      // A link to the piano opens with the main studio hidden.
+      await tick();
+      if (canvas) visible.observe(canvas);
+    }
+    async function start() {
+      const context = canvas.getContext("webgl2", {
+        alpha: true, antialias: true, powerPreference: "low-power",
+      });
+      if (!context) {
+        preparing = false;
+        return;
+      }
       const attempt = new AbortController();
       active = attempt;
       try {
         const { startProjectStudio } = await import("./projectStudio");
         if (attempt.signal.aborted) return;
-        const next = await startProjectStudio(canvas, zh, attempt.signal);
-        if (attempt.signal.aborted) {
-          next?.dispose();
-          return;
-        }
-        studio = next;
-        studio?.setPhase(phase, routePosition);
-        painted = !!studio;
+        studio = startProjectStudio(canvas, context, zh, attempt.signal, (ready) => {
+          painted = ready;
+          preparing = false;
+        });
+        studio.setPhase(phase, routePosition);
       } catch {
         if (!attempt.signal.aborted) preparing = false;
       }
@@ -48,6 +63,7 @@
     void change();
     preference.addEventListener("change", change);
     return () => {
+      visible.disconnect();
       active?.abort();
       preference.removeEventListener("change", change);
       studio?.dispose();
@@ -55,7 +71,7 @@
   });
 </script>
 
-<div class="sculpture" aria-hidden="true">
+<div class="sculpture">
   {#if !painted}
     <picture class:signature class:cloud>
       {#if cloud}
@@ -70,7 +86,15 @@
     </picture>
   {/if}
   {#if !staticHero}
-    <canvas bind:this={canvas} class:painted></canvas>
+    <canvas bind:this={canvas} class:painted aria-hidden="true"></canvas>
+    {#if painted && phase > 1.79 && phase < 2.4}
+      <button
+        class="greet"
+        type="button"
+        aria-label={zh ? "轻触 EmoPus，让它挥手" : "Tap EmoPus to make it wave"}
+        on:click={() => studio?.tap()}
+      ></button>
+    {/if}
   {/if}
 </div>
 
@@ -81,6 +105,25 @@
     height: 100%;
     position: relative;
     pointer-events: none;
+  }
+  .greet {
+    position: absolute;
+    left: 50%;
+    top: 42%;
+    transform: translate(-50%, -50%);
+    width: min(40cqw, 53cqh);
+    height: min(35cqw, 48cqh);
+    border: 0;
+    border-radius: 25%;
+    background: transparent;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: pan-y pinch-zoom;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .greet:focus-visible {
+    outline: 2px solid var(--profile-muted);
+    outline-offset: 5px;
   }
   img,
   canvas {

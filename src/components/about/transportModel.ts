@@ -8,13 +8,15 @@ const pale = 0xe6e4d9;
 const dark = 0x425453;
 const brass = 0xbb9666;
 const slotY = [0.465, 0.237, 0.009];
+const departed = [0, 0.09, 0.43];
+const delivered = [0.27, 0.976, 0.76];
 const rackX = 1.38;
 const front = 0.133;
 const railZ = 0.18;
 const easing = T.MathUtils.smootherstep;
 
 function round(w: number, h: number, d: number, r: number) {
-  return new RoundedBoxGeometry(w, h, d, 4, r);
+  return new RoundedBoxGeometry(w, h, d, r > 0.05 ? 3 : 1, r);
 }
 
 function roundRect(w: number, h: number, r: number) {
@@ -212,6 +214,16 @@ export function createTransportModel() {
     fixed(g, m, center.x, center.y, center.z);
   }
 
+  const lamps = new T.InstancedMesh(
+    new T.SphereGeometry(0.021, 12, 8),
+    new T.MeshBasicMaterial({ toneMapped: false }),
+    6,
+  );
+  const idle = new T.Color(0x354445),
+    ready = new T.Color(0x86ffe6);
+  const waiting = new T.Color(0xffb356),
+    light = new T.Color();
+  apparatus.add(lamps);
   for (const side of [-1, 1]) {
     const x = side * rackX;
     fixed(round(0.89, 0.16, 0.89, 0.075), ceramic, x, -0.974, -0.03);
@@ -244,6 +256,39 @@ export function createTransportModel() {
       interior,
     );
     fixed(round(0.647, 1.33, 0.075, 0.035), interior, x, 0.069, -0.2);
+    // Three lamps sit below the file bays, clear of the separate chat slot.
+    fixed(round(0.545, 0.115, 0.046, 0.018), metal, x, -0.213, -0.134);
+    fixed(round(0.52, 0.09, 0.03, 0.012), interior, x, -0.213, -0.115);
+    for (let i = 0; i < 3; i++) {
+      const px = x - 0.184 + i * 0.081;
+      fixed(
+        new T.CylinderGeometry(0.029, 0.029, 0.012, 16).rotateX(Math.PI / 2),
+        metal,
+        px,
+        -0.213,
+        -0.098,
+      );
+      const n = i + (side > 0 ? 3 : 0);
+      lamps.setMatrixAt(n, new T.Matrix4().makeTranslation(px, -0.213, -0.089));
+    }
+    for (let i = 0; i < 6; i++) {
+      fixed(
+        new T.BoxGeometry(0.011, 0.048, 0.008),
+        metal,
+        x + 0.045 + i * 0.032,
+        -0.213,
+        -0.097,
+      );
+    }
+    for (let i = -3; i <= 3; i++) {
+      fixed(
+        new T.BoxGeometry(0.024, 0.004, 0.212),
+        metal,
+        x + i * 0.068,
+        -0.892,
+        0.206,
+      );
+    }
     for (const y of slotY) {
       fixed(round(0.536, 0.2, 0.028, 0.011), metal, x, y, -0.144);
       fixed(round(0.493, 0.159, 0.018, 0.008), interior, x, y, -0.124);
@@ -294,7 +339,13 @@ export function createTransportModel() {
       const curve = path.curves[index];
       for (const z of [-0.089, 0.03]) {
         fixed(
-          new T.TubeGeometry(curve, 30, index === 2 ? 0.028 : 0.021, 12, false),
+          new T.TubeGeometry(
+            curve,
+            index === 2 ? 1 : 24,
+            index === 2 ? 0.028 : 0.021,
+            10,
+            false,
+          ),
           isChat || index === 2 ? bronze : metal,
           0,
           -0.093,
@@ -341,6 +392,31 @@ export function createTransportModel() {
     replacement.visible = progress > 0.585;
     replacement.scale.setScalar(easing(progress, 0.585, 0.665) * packetScale);
     move(replacement, paths[1], easing(progress, 0.687, 0.976));
+    // Offset one stays amber through the gap, even after offset two arrives.
+    for (let i = 0; i < 3; i++) {
+      const arrived = easing(progress, delivered[i] - 0.038, delivered[i]);
+      const sent = easing(progress, departed[i], departed[i] + 0.06);
+      const retry = i === 1 && lost > 0.5 && progress < 0.976;
+      lamps.setColorAt(
+        i,
+        light
+          .copy(idle)
+          .lerp(
+            retry ? waiting : ready,
+            packetScale * (retry ? 1 : 1 - 0.84 * sent),
+          ),
+      );
+      lamps.setColorAt(
+        i + 3,
+        light
+          .copy(idle)
+          .lerp(
+            retry ? waiting : ready,
+            packetScale * (retry ? 0.62 : arrived),
+          ),
+      );
+    }
+    lamps.instanceColor!.needsUpdate = true;
   }
   let focus = 0,
     lastFocus = -1,
@@ -349,7 +425,6 @@ export function createTransportModel() {
     playhead = 0;
   function pose(progress: number) {
     focus = progress;
-    transfer(progress);
   }
   function animate(seconds: number, pointerX: number, pointerY: number) {
     const dt = Math.min(0.08, Math.max(0, seconds - lastTime));
@@ -377,6 +452,6 @@ export function createTransportModel() {
       "YXZ",
     );
   }
-  pose(0);
+  transfer(0);
   return { group, pose, animate };
 }

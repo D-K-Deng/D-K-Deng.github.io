@@ -1,87 +1,37 @@
-document.addEventListener("DOMContentLoaded", () => {
-  let isFiring = false; 
-  let lastFireTime = 0;
-  const MIN_INTERVAL = 300; 
+// Keep the response light. The interactive exhibits and the music controls
+// have their own feedback, including the signature's travelling ripple.
+const reduceFlashes = matchMedia("(prefers-reduced-motion: reduce)");
+let lastBurst = -Infinity;
+document.addEventListener("click", (event) => {
+  if (
+    reduceFlashes.matches ||
+    !event.detail ||
+    event.timeStamp - lastBurst < 360 ||
+    event.target.closest(".continuum, .sound-dock, input, select, textarea")
+  )
+    return;
 
-  document.documentElement.addEventListener("click", (e) => {
-    const now = Date.now();
-
-    if (isFiring || now - lastFireTime < MIN_INTERVAL) return;
-    isFiring = true;
-    lastFireTime = now;
-
-    const themeColor =
-      getComputedStyle(document.documentElement)
-        .getPropertyValue("--color-accent")
-        .trim() || "#ab89e5"; //color
-
-    const count = 20;
-    const originX = e.clientX;
-    const originY = e.clientY;
-
-    let finishedCount = 0;
-
-    for (let i = 0; i < count; i++) {
-      const angle = (360 / count) * i;
-      const distance = Math.random() * 40 + 30;
-
-      const line = document.createElement("div");
-
-      Object.assign(line.style, {
-        position: "fixed",
-        left: `${originX}px`,
-        top: `${originY}px`,
-        width: "2px",
-        height: "14px",
-        backgroundColor: themeColor,
-        transform: `rotate(${angle}deg) translateY(0)`,
-        transformOrigin: "center bottom",
-        opacity: 1,
-        zIndex: 9999,
-        pointerEvents: "none",
-        borderRadius: "1px",
-        filter: "brightness(1)",
-        willChange: "transform, opacity, filter",
-      });
-
-      document.body.appendChild(line);
-
-      const animation = line.animate(
-        [
-          {
-            transform: `rotate(${angle}deg) translateY(0)`,
-            opacity: 1,
-            filter: "brightness(1)",
-            backgroundColor: themeColor,
-          },
-          {
-            transform: `rotate(${angle}deg) translateY(-${distance * 0.5}px)`,
-            opacity: 1,
-            filter: "brightness(1.3)",
-            backgroundColor: themeColor,
-          },
-          {
-            transform: `rotate(${angle}deg) translateY(-${distance}px)`,
-            opacity: 0,
-            filter: "brightness(2)",
-            backgroundColor: "#ffffff",
-          },
-        ],
-        {
-          duration: 1000,
-          easing: "ease-out",
-          fill: "none",
-        }
-      );
-
-      animation.onfinish = () => {
-        line.remove();
-        finishedCount++;
-
-        if (finishedCount >= count) {
-          isFiring = false;
-        }
-      };
-    }
+  lastBurst = event.timeStamp;
+  const ring = document.createElement("span");
+  ring.ariaHidden = "true";
+  Object.assign(ring.style, {
+    position: "fixed",
+    left: event.clientX - 34 + "px",
+    top: event.clientY - 34 + "px",
+    width: "68px",
+    height: "68px",
+    background: "repeating-conic-gradient(var(--primary) 0deg 4deg, transparent 4.5deg 36deg)",
+    maskImage: "radial-gradient(circle, transparent 46%, black 48% 66%, transparent 68%)",
+    pointerEvents: "none",
+    zIndex: 9999,
   });
+  document.body.append(ring);
+  ring.animate(
+    [
+      { transform: "scale(.22)", opacity: 0.85 },
+      { transform: "scale(.78)", opacity: 0.6, offset: 0.48 },
+      { transform: "scale(1)", opacity: 0 },
+    ],
+    { duration: 430, easing: "cubic-bezier(.15,.63,.34,1)" },
+  ).onfinish = () => ring.remove();
 });

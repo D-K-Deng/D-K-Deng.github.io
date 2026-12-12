@@ -8,9 +8,10 @@ import { Icon } from "astro-icon/components";
 import ImageWrapper from "../components/misc/ImageWrapper.astro";
 import TOC from "../components/widget/TOC.astro";
 import { siteConfig } from "../config";
-import { normalizeLocale } from "../i18n/locale";
+import { normalizeLocale, stripLocalePrefix } from "../i18n/locale";
 import { getSiteCopy } from "../i18n/site-copy";
 import { hasTranslatedPage } from "../utils/content-utils";
+import { pathsEqual, url } from "../utils/url-utils";
 import {
   BANNER_HEIGHT,
   BANNER_HEIGHT_EXTEND,
@@ -40,6 +41,7 @@ const {
   headings = [],
 } = Astro.props;
 const locale = normalizeLocale(lang);
+const isAbout = pathsEqual(stripLocalePrefix(Astro.url.pathname, import.meta.env.BASE_URL), url("/about/"));
 const hasTranslation = await hasTranslatedPage(Astro.params, locale === "en" ? "zh-CN" : "en");
 const copy = getSiteCopy(locale);
 const hasBannerCredit =
@@ -84,6 +86,9 @@ const mainPanelTop = siteConfig.banner.enable
       >
         <ImageWrapper
           id="banner"
+          loading={isAbout ? "lazy" : "eager"}
+          widths={[960, 1280, 1600, 1920, 2560, 3840]}
+          sizes="max(100vw, 116vh)"
           alt={copy.bannerImage}
           class:list={[
             "object-cover h-full transition duration-700 opacity-0 scale-105",

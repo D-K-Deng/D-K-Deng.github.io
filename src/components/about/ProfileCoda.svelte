@@ -80,25 +80,22 @@
       deckMove,
     );
     const size = Math.min(frame.width, frame.height) * 0.42;
+    // One raster size for the entire flight. Only translation, rotation and
+    // uniform scale change, so the printed miniature never stretches.
+    landmark.style.width = landmark.style.height = size + "px";
+    const place = (rect: DOMRect, side: number, angle: number) => {
+      const x = rect.left - frame.left + (rect.width - size) / 2;
+      const y = rect.top - frame.top + (rect.height - size) / 2;
+      return `translate(${x}px,${y}px) rotate(${angle}deg) scale(${side / size})`;
+    };
     const middle = {
-      left: (frame.width - size) / 2 + dx * 0.18 + "px",
-      top:
-        (frame.height - size) / 2 +
-        (mobile ? dy * 0.16 : -frame.height * 0.055) +
-        "px",
-      width: size + "px",
-      height: size + "px",
-      transform: `rotate(${-direction * 3}deg)`,
+      transform: `translate(${(frame.width - size) / 2 + dx * .18}px,${(frame.height - size) / 2 + (mobile ? dy * .16 : -frame.height * .055)}px) rotate(${-direction * 3}deg) scale(1)`,
       opacity: 1,
     };
     const rise = landmark.animate(
       [
         {
-          left: start.left + padding - frame.left + "px",
-          top: start.top - frame.top + "px",
-          width: start.width - 2 * padding + "px",
-          height: start.height + "px",
-          transform: `rotate(${tilt}deg)`,
+          transform: place(start, Math.min(start.width - 2 * padding, start.height), tilt),
           opacity: 1,
         },
         middle,
@@ -125,11 +122,7 @@
       const width = destination.clientWidth - 2 * inset;
       const height = destination.clientHeight - 2 * inset;
       const landing = {
-        left: end.left - frame.left + (end.width - width) / 2 + "px",
-        top: end.top - frame.top + (end.height - height) / 2 + "px",
-        width: width + "px",
-        height: height + "px",
-        transform: turned ? "none" : "rotate(6deg)",
+        transform: place(end, Math.min(width, height), turned ? 0 : 6),
       };
       const settle = letter.animate(
         [
@@ -329,6 +322,7 @@
     </div>
     <img
       bind:this={landmark}
+      loading="lazy"
       src={"/image/studies/postcard-" + places[selected].image + ".webp"}
       alt=""
     />
@@ -345,7 +339,7 @@
             </div>
             <div class="postage">
               <div class="stamp">
-                <img src={art} alt={city.landmark[lang]} />
+                <img src={art} alt={city.landmark[lang]} loading="lazy" />
               </div>
               {@render cancellation()}
             </div>
@@ -497,6 +491,7 @@
   .postcard-slot span {
     transform: translateX(var(--shift));
     width: 100%;
+    pointer-events: none;
   }
   .postcard-slot img {
     height: 14cqw;
@@ -536,6 +531,7 @@
     box-shadow: 0 24px 55px -15px #16181f59;
   }
   .transfer img {
+    inset: 0 auto auto 0;
     object-fit: contain;
     max-width: none;
   }

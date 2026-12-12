@@ -51,7 +51,7 @@ const { remarkPluginFrontmatter } = await entry.render();
 
 <div
   class:list={[
-    "card-base flex flex-col-reverse md:flex-col w-full rounded-[var(--radius-large)] overflow-hidden relative",
+    "post-card card-base flex flex-col-reverse md:flex-col w-full rounded-[var(--radius-large)] overflow-hidden relative",
     className,
   ]}
   style={style}
@@ -67,19 +67,13 @@ const { remarkPluginFrontmatter } = await entry.render();
   >
     <a
       href={url}
-      class="transition group w-full block font-bold mb-3 text-3xl text-90
+      class="post-title transition w-full block font-bold mb-3 text-90
         hover:text-[var(--primary)] dark:hover:text-[var(--primary)]
-        active:text-[var(--title-active)] dark:active:text-[var(--title-active)]
-        before:w-1 before:h-5 before:rounded-md before:bg-[var(--primary)]
-        before:absolute before:top-[35px] before:left-[18px] before:hidden md:before:block"
+        active:text-[var(--title-active)] dark:active:text-[var(--title-active)]"
     >
       {title}
       <Icon
-        class="inline text-[2rem] text-[var(--primary)] md:hidden translate-y-0.5 absolute"
-        name="material-symbols:chevron-right-rounded"
-      />
-      <Icon
-        class="text-[var(--primary)] text-[2rem] transition hidden md:inline absolute translate-y-0.5 opacity-0 group-hover:opacity-100 -translate-x-1 group-hover:translate-x-0"
+        class="text-[1.5rem] text-[var(--primary)] md:hidden absolute top-0.5 right-0"
         name="material-symbols:chevron-right-rounded"
       />
     </a>
@@ -107,7 +101,7 @@ const { remarkPluginFrontmatter } = await entry.render();
     </div>
 
     <!-- word count and read time  -->
-    <div class="text-sm text-black/30 dark:text-white/30 flex gap-4 transition">
+    <div class="text-sm text-neutral-500 dark:text-neutral-400 flex items-center gap-3 transition">
       <div>
         {remarkPluginFrontmatter.words}
         {
@@ -120,7 +114,7 @@ const { remarkPluginFrontmatter } = await entry.render();
             )
         }
       </div>
-      <div>|</div>
+      <span aria-hidden="true" class="reading-divider"></span>
       <div>
         {remarkPluginFrontmatter.minutes}
         {
@@ -158,7 +152,7 @@ const { remarkPluginFrontmatter } = await entry.render();
           src={image}
           basePath={path.join("content/posts/", contentDirectory)}
           alt={copy.postCover}
-          class="w-full h-full"
+          class="post-cover w-full h-full"
         />
       </a>
     )
@@ -169,15 +163,12 @@ const { remarkPluginFrontmatter } = await entry.render();
       <a
         href={url}
         aria-label={title}
-        class="!hidden md:!flex btn-regular w-[3.25rem]
-         absolute right-3 top-3 bottom-3 rounded-xl bg-[var(--enter-btn-bg)]
-         hover:bg-[var(--enter-btn-bg-hover)] active:bg-[var(--enter-btn-bg-active)] active:scale-95
-        "
+        tabindex="-1"
+        class="post-open hidden md:flex absolute right-4 top-1/2 -translate-y-1/2 items-center justify-center rounded-full"
       >
-        <Icon
-          name="material-symbols:chevron-right-rounded"
-          class="transition text-[var(--primary)] text-4xl mx-auto"
-        />
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 12h15m-6-6 6 6-6 6"/>
+        </svg>
       </a>
     )
   }
@@ -187,4 +178,64 @@ const { remarkPluginFrontmatter } = await entry.render();
 >
 </div>
 
-<style define:vars={{ coverWidth }}></style>
+<style define:vars={{ coverWidth }}>
+  .post-title {
+    position: relative;
+    font-size: clamp(1.37rem, 5.9vw, 1.56rem);
+    line-height: 1.24;
+    padding-right: 1.55rem;
+    letter-spacing: -.022em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .post-title:lang(zh-CN) {
+    line-height: 1.4;
+    letter-spacing: 0;
+  }
+  .reading-divider {
+    width: .25rem;
+    height: .25rem;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: .65;
+  }
+  .post-open {
+    width: 2.45rem;
+    height: 2.45rem;
+    color: color-mix(in srgb, var(--primary) 74%, currentColor);
+    background: var(--enter-btn-bg);
+  }
+  @media (min-width: 768px) {
+    .post-title {
+      font-size: clamp(1.54rem, 2.24vw, 1.82rem);
+      padding-right: 0;
+    }
+    .post-title::before {
+      content: "";
+      position: absolute;
+      left: -1.15rem;
+      top: .3em;
+      width: 4px;
+      height: .7em;
+      border-radius: 3px;
+      background: var(--primary);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .post-open, .post-open svg, .post-title::before, .post-card :global(.post-cover) {
+      transition: transform .38s cubic-bezier(.22,.78,.28,1), background-color .25s;
+    }
+    .post-card:is(:hover, :focus-within) .post-open {
+      background: var(--enter-btn-bg-hover);
+    }
+    .post-card:is(:hover, :focus-within) .post-open svg {
+      transform: translateX(2px);
+    }
+    .post-card:is(:hover, :focus-within) .post-title::before {
+      transform: scaleY(1.36);
+    }
+    .post-card:is(:hover, :focus-within) :global(.post-cover) {
+      transform: scale(1.045);
+    }
+  }
+</style>

@@ -7,6 +7,7 @@
   let control: HTMLDivElement;
   let volumeButton: HTMLButtonElement;
   let volumeOpen = false;
+  let reading = false;
   let volume = 25;
   let pausedByListener = false;
   let playing = false;
@@ -80,6 +81,19 @@
     }
     document.addEventListener("click", closeOutside, options);
     document.addEventListener("keydown", closeOutside, options);
+    document.addEventListener("keydown", closeOnEscape, options);
+    // Make room for the text on phones. Leave play/pause at hand and
+    // restore the full deck near the piano or on a small upward scroll.
+    const phone = matchMedia("(max-width: 760px)");
+    let lastY = scrollY;
+    window.addEventListener("scroll", () => {
+      if (!phone.matches || volumeOpen) return;
+      const y = scrollY;
+      const atEnd = y + innerHeight >= document.documentElement.scrollHeight - 80;
+      if (!atEnd && Math.abs(y - lastY) < 32) return;
+      reading = y > 120 && y > lastY && !atEnd;
+      lastY = y;
+    }, { ...options, passive: true });
     // The same element keeps playing through Swup visits. Save only when
     // the browser actually leaves the document (reload or hard navigation).
     window.addEventListener(
@@ -127,6 +141,7 @@
 
 <div
   class="sound-dock controls"
+  class:reading
   role="group"
   aria-label={zh ? "背景音乐" : "Background music"}
   bind:this={control}
@@ -197,7 +212,6 @@
   </button>
   <div
     class="volume-control"
-    on:keydown={closeOnEscape}
     role="group"
     aria-label={zh ? "音量" : "Volume"}
   >
@@ -231,6 +245,16 @@
       />
     </label>
   </div>
+  <button
+    class="expand-player"
+    type="button"
+    aria-label={zh ? "展开音乐播放器" : "Show music controls"}
+    on:click={() => (reading = false)}
+  >
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="2.5" cy="8" r="1.35" /><circle cx="8" cy="8" r="1.35" /><circle cx="13.5" cy="8" r="1.35" />
+    </svg>
+  </button>
   <audio
     bind:this={audio}
     preload="none"
@@ -339,6 +363,9 @@
   .song-number {
     display: none;
   }
+  .expand-player {
+    display: none;
+  }
   button:focus-visible,
   .track-picker:focus-within {
     outline: 1px solid currentColor;
@@ -347,8 +374,17 @@
   }
   @media (max-width: 760px) {
     .sound-dock {
-      right: clamp(1rem, 6vw, 2.75rem);
+      right: clamp(.8rem, 4vw, 1.6rem);
       bottom: max(15px, env(safe-area-inset-bottom));
+      padding-inline: .25rem;
+      border-radius: 1.6rem;
+      box-shadow: 0 2px 16px #16112614, 0 0 0 1px color-mix(in srgb, currentColor 10%, transparent);
+    }
+    .reading > :not(.ambient-sound, .expand-player) {
+      display: none;
+    }
+    .reading .expand-player {
+      display: inline-flex;
     }
     .song-name {
       display: none;
@@ -358,7 +394,7 @@
       font-variant-numeric: tabular-nums;
     }
     button {
-      width: 36px;
+      width: 40px;
     }
   }
   .levels {

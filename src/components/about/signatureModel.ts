@@ -37,7 +37,15 @@ function pointGeometry(matrix: typeof fullMatrix) {
     seeds.push(random(), random(), random());
     stamps.push(radius, wall, motif, along / 255);
   }
-  for (const [sourceX, sourceY, dotRadius, colorIndex, edge, motif = 0, along = 0] of matrix.points) {
+  for (const [
+    sourceX,
+    sourceY,
+    dotRadius,
+    colorIndex,
+    edge,
+    motif = 0,
+    along = 0,
+  ] of matrix.points) {
     const x = (sourceX - centreX) * unit;
     const y = (centreY - sourceY) * unit;
     const radius = dotRadius * unit;
@@ -46,7 +54,7 @@ function pointGeometry(matrix: typeof fullMatrix) {
     if (edge) {
       // Three recessed rows give the letters thickness as they turn toward us.
       for (let layer = 1; layer <= 3; layer++) {
-        point(x, y, depth * (0.5 - layer / 3), ink, radius * .73, layer / 3, motif, along);
+        point(x, y, depth * (0.5 - layer / 3), ink, radius * 0.73, layer / 3, motif, along);
       }
     }
   }
@@ -56,10 +64,7 @@ function pointGeometry(matrix: typeof fullMatrix) {
   const order = Array.from({ length: count }, (_, i) => i);
   // Sorting by source X keeps neighbouring letters travelling in ribbons
   // instead of sending every letter indiscriminately across the whole sphere.
-  order.sort(
-    (a, b) =>
-      marks[a * 3] - marks[b * 3] || marks[a * 3 + 1] - marks[b * 3 + 1],
-  );
+  order.sort((a, b) => marks[a * 3] - marks[b * 3] || marks[a * 3 + 1] - marks[b * 3 + 1]);
   const c = Math.cos(firstLongitude),
     s = Math.sin(firstLongitude);
   for (let k = 0; k < count; k++) {
@@ -79,20 +84,11 @@ function pointGeometry(matrix: typeof fullMatrix) {
     "position",
     new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3),
   );
-  geometry.setAttribute(
-    "mark",
-    new T.InstancedBufferAttribute(new Float32Array(marks), 3),
-  );
-  geometry.setAttribute(
-    "ink",
-    new T.InstancedBufferAttribute(new Uint8Array(inks), 3, true),
-  );
+  geometry.setAttribute("mark", new T.InstancedBufferAttribute(new Float32Array(marks), 3));
+  geometry.setAttribute("ink", new T.InstancedBufferAttribute(new Uint8Array(inks), 3, true));
   geometry.setAttribute("randoms", new T.InstancedBufferAttribute(new Float32Array(seeds), 3));
   geometry.setAttribute("stamp", new T.InstancedBufferAttribute(new Float32Array(stamps), 4));
-  geometry.setAttribute(
-    "earthNormal",
-    new T.InstancedBufferAttribute(targets, 3),
-  );
+  geometry.setAttribute("earthNormal", new T.InstancedBufferAttribute(targets, 3));
   geometry.instanceCount = count;
   return geometry;
 }
@@ -101,7 +97,9 @@ const vertex = /* glsl */ `
 attribute vec3 mark, ink, randoms, earthNormal;
 attribute vec4 stamp;
 uniform float uTime, uEntry, uTurn, uMorph, uCompact, uApproachAngle, uDark;
-uniform vec2 uPointer;
+uniform vec2 uPointer, uReach;
+uniform vec3 uTap;
+uniform float uSpeed;
 uniform mat4 uEarth;
 uniform sampler2D uMap;
 varying vec2 vDot;
@@ -153,9 +151,21 @@ void main() {
   float ripple = uTime*1.40 - mark.x*3.38 + mark.y*2.65;
   float wave = .76*sin(ripple) + .24*sin(uTime*.83 - mark.x*6.1 - mark.y*3.8);
   float breath = .5+.5*wave;
-  vec2 mouse = uPointer * vec2(mix(2.25,1.43,uCompact), mix(1.1,.75,uCompact));
+  vec2 mouse = uPointer * uReach;
   vec2 delta = samplePos.xy - mouse;
   float mouseLight = exp(-dot(delta,delta)*6.5);
+  // A travelling ripple follows the pointer and recedes after a tap. Its
+  // envelope fades before the type turns so the route remains scroll-driven.
+  float pulseAge = max(0.,uTime - uTap.z);
+  vec2 pulseOffset = samplePos.xy - uTap.xy * uReach;
+  float band = length(pulseOffset) - pulseAge * 2.08;
+  float pulse = exp(-band*band*17.) * (1.-smoothstep(.05,1.62,pulseAge));
+  float spark = activity * (1.-smoothstep(.01,.62,uTurn));
+  float caustic = spark * (pulse + .56 * uSpeed * mouseLight);
+  samplePos.xy += spark * (.056 * pulse * pulseOffset/(.18+length(pulseOffset))
+                         + .16 * delta*mouseLight*uSpeed);
+  samplePos.z += .16*caustic;
+  inkSize *= 1. + .34 * caustic;
   float spacing = mix(.0307,.0427,uCompact);
   samplePos.xy += spacing*vec2(.15*cos(ripple+.38), .22*wave);
   samplePos.z += .027*wave + .070*mouseLight*(length(uPointer)*.75);
@@ -175,7 +185,7 @@ void main() {
   samplePos.xy *= perspective;
   samplePos.y += turn*(.09+.255*max(0.,samplePos.z));
 
-  float lag = .16*randoms.y + .045*(mark.x+2.2)/4.4;
+  float lag = .085*randoms.y + .126*(mark.x+2.2)/4.4;
   float settled = smoothstep(lag, .80+lag, uEntry);
   float loose = 1.-settled;
   float fil = floor(randoms.y*3.);
@@ -190,7 +200,8 @@ void main() {
   cloud.x *= mix(1.,.64,uCompact);
   vec3 loc = mix(samplePos,cloud,loose);
   float gatherArc = sin(loose*3.14159);
-  loc.yz += gatherArc*vec2(.22*sin(5.*randoms.x+uApproachAngle),.42*cos(6.283*randoms.z+uApproachAngle));
+  float twist = ribbon*1.26 + loose*2.2 + uApproachAngle;
+  loc.yz += gatherArc*vec2(.22*sin(twist) + .055*spread,.46*cos(twist) + .19*spread);
   vec4 origin = modelMatrix * vec4(loc,1.);
   vec4 target = uEarth * vec4(earthNormal*.9345,1.);
   float laneDelay = .055*(.5-.5*sin(mark.x*1.22))+.033*randoms.y;
@@ -233,6 +244,7 @@ void main() {
     stroke = mix(neutral,nightInk,smoothstep(.06,.18,chroma));
   }
   vec3 faceInk = mix(stroke, vec3(.64,.65,.67), .145*(1.-breath));
+  faceInk = mix(faceInk,mix(vec3(.08,.52,.51),vec3(.57,.31,.86),breath),.53*caustic);
   faceInk = mix(faceInk,vec3(.57,.57,.60),.67*echo);
   vInk = mix(faceInk, mix(stroke,vec3(.51,.52,.52),.60*stamp.y+.22*(1.-distanceToEye)), rim*wall);
   vInk = mix(vInk,vec3(.39,.44,.47),.23*loose);
@@ -278,6 +290,9 @@ export function createSignatureModel() {
     uCompact: { value: 0 },
     uDark: { value: 0 },
     uPointer: { value: new T.Vector2() },
+    uReach: { value: new T.Vector2() },
+    uTap: { value: new T.Vector3(0, 0, -3) },
+    uSpeed: { value: 0 },
     uEarth: { value: new T.Matrix4() },
     uMap: { value: null as T.Texture | null },
   };
@@ -291,10 +306,7 @@ export function createSignatureModel() {
   });
   let small = window.innerWidth < 761;
   uniforms.uCompact.value = Number(small);
-  const cloud = new T.Mesh(
-    pointGeometry(small ? compactMatrix : fullMatrix),
-    material,
-  );
+  const cloud = new T.Mesh(pointGeometry(small ? compactMatrix : fullMatrix), material);
   cloud.name = "signature-dot-matrix";
   cloud.frustumCulled = false;
   cloud.renderOrder = 4;
@@ -307,12 +319,17 @@ export function createSignatureModel() {
     morph: number,
     pointerX: number,
     pointerY: number,
+    speed: number,
+    aspect: number,
   ) {
     uniforms.uTime.value = seconds;
     uniforms.uEntry.value = entry;
     uniforms.uTurn.value = turn;
     uniforms.uMorph.value = morph;
     uniforms.uPointer.value.set(pointerX, pointerY);
+    uniforms.uSpeed.value = speed;
+    const reach = small ? 2.662 / 1.8 : 4.297 / 1.84;
+    uniforms.uReach.value.set(reach, reach / aspect);
   }
   function setGlobeFrame(matrixWorld: T.Matrix4, map: T.Texture) {
     uniforms.uEarth.value.copy(matrixWorld);
@@ -331,5 +348,8 @@ export function createSignatureModel() {
   function setDark(dark: boolean) {
     uniforms.uDark.value = Number(dark);
   }
-  return { group, pose, setFrame, setCompact, setGlobeFrame, setDark };
+  function ripple(point: T.Vector2, seconds: number) {
+    uniforms.uTap.value.set(point.x, point.y, seconds);
+  }
+  return { group, pose, setFrame, setCompact, setGlobeFrame, setDark, ripple };
 }

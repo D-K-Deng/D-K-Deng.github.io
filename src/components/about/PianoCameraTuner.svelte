@@ -2,7 +2,7 @@
   import { tick } from "svelte";
   import { orbitDefaults, type createPianoScene } from "./pianoScene";
 
-  export let scene: ReturnType<typeof createPianoScene>;
+  export let scene: Awaited<ReturnType<typeof createPianoScene>>;
   export let zh: boolean;
   export let orbit: boolean;
   export let hidden: boolean;

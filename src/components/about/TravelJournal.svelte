@@ -130,8 +130,20 @@
     text-wrap: pretty;
   }
   nav {
+    position: relative;
     display: flex;
     width: max-content;
+  }
+  nav::after {
+    content: "";
+    position: absolute;
+    inset: calc(50% - 1px) auto auto 0;
+    width: 20%;
+    height: 2px;
+    background: var(--profile-route-current, #272e2a);
+    clip-path: inset(0 3px);
+    transform: translateX(calc(var(--station) * 100%));
+    pointer-events: none;
   }
   nav button {
     background: none;
@@ -146,14 +158,17 @@
     height: 2px;
     background: var(--profile-route-mark, #d2d6d2);
   }
-  nav button:hover span,
-  nav button[aria-current] span {
+  nav button:hover span {
     background: var(--profile-route-current, #272e2a);
   }
   nav button:focus-visible {
     outline: 1px solid currentColor;
   }
   @media (max-width: 760px) {
+    nav button {
+      width: 2.75rem;
+      height: 2.75rem;
+    }
     .route-page.staged {
       top: 43svh;
     }

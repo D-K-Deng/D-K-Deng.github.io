@@ -1,6 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { Model, type Point } from "./miniatureCasting";
+import { nextFrame } from "./nextFrame";
 
 const ivory = 0xfffaf0;
 const gold = 0xe6b465;
@@ -241,19 +242,57 @@ function natural(midi: number) {
   const normal = key.getAttribute("normal");
   const tones = new Float32Array(normal.count * 3);
   for (let i = 0; i < normal.count; i++) {
-    const brightness = 1 - Math.abs(normal.getX(i)) * 0.89;
+    const z = key.attributes.position.getZ(i);
+    const brightness =
+      (1 - Math.abs(normal.getX(i)) * 0.89) * (0.69 + 0.31 * T.MathUtils.smoothstep(z, 0, 0.76));
     tones.fill(brightness, i * 3, i * 3 + 3);
   }
   key.setAttribute("color", new T.BufferAttribute(tones, 3));
   return key;
 }
 
-export function createGrandPiano() {
+// The light runs down the length of the lever, strongest just behind its lip.
+// All keys with the same cut share geometry, shading and a single draw.
+function keyFinish(accidental: boolean) {
+  const material = new T.MeshStandardMaterial({
+    color: accidental ? ebony : 0xfffdf5,
+    vertexColors: !accidental,
+    roughness: accidental ? 0.31 : 0.27,
+    emissive: accidental ? 0xff9a21 : 0x00ae94,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      `
+      attribute float pressure;
+      varying vec2 vHammer;
+    ` +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        vHammer = vec2(pressure, position.z * ${accidental ? "1.58" : "0.94"});`,
+      );
+    shader.fragmentShader =
+      "varying vec2 vHammer;\n" +
+      shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        float amount = vHammer.x;
+        float end = smoothstep(.14, .95, vHammer.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, emissive, amount * (.94 - .17 * end));
+        totalEmissiveRadiance *= amount * (.24 + .58 * end);`,
+      );
+  };
+  return material;
+}
+
+export async function createGrandPiano() {
   const group = new T.Group();
   const shell = new Model(),
     brass = new Model();
   casework(shell, brass);
+  await nextFrame();
   undercarriage(shell, brass);
+  await nextFrame();
   group.add(...raisedLid(shell, brass));
   group.add(
     shell.finish(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.29 })),
@@ -261,50 +300,67 @@ export function createGrandPiano() {
       new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.26 }),
     ),
   );
+  await nextFrame();
   const sharp = new RoundedBoxGeometry(sharpWidth, 0.211, 0.634, 2, 0.008).translate(
     0,
     -0.033,
     0.317,
   );
-  const naturalShapes = new Map<number, T.BufferGeometry>();
-  const white = new T.Color(0xfffdf5),
-    black = new T.Color(ebony);
-  const mint = new T.Color(0x03a88b),
-    honey = new T.Color(0xff9618);
-  const keys: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[] = [];
+  const edge = sharp.attributes.position;
+  for (let i = 0; i < edge.count; i++) {
+    const slope = T.MathUtils.smoothstep(edge.getY(i), -0.016, 0.071);
+    edge.setX(i, edge.getX(i) * (1 - slope * 0.12));
+    edge.setZ(i, edge.getZ(i) * (1 - slope * 0.044));
+  }
+  sharp.computeVertexNormals();
+  const keys: { x: number; accidental: boolean }[] = [];
+  const patterns = new Map<number, number[]>();
   let boundary = -2.78;
   for (let midi = 21; midi <= 108; midi++) {
     const offset = offsets.get(midi % 12);
     const accidental = offset !== undefined;
-    const shapeId = midi === 21 || midi === 108 ? midi : midi % 12;
-    if (!accidental && !naturalShapes.has(shapeId)) naturalShapes.set(shapeId, natural(midi));
-    const key = new T.Mesh(
-      accidental ? sharp : naturalShapes.get(shapeId)!,
-      new T.MeshStandardMaterial({
-        color: accidental ? black : white,
-        vertexColors: !accidental,
-        roughness: accidental ? 0.39 : 0.32,
-        emissive: accidental ? honey : mint,
-        emissiveIntensity: 0,
-      }),
-    );
-    key.position.set(boundary + (offset ?? keyWidth / 2), 0, 1.643);
+    const cut = accidental ? -1 : midi === 21 || midi === 108 ? midi : midi % 12;
+    if (!patterns.has(cut)) patterns.set(cut, []);
+    patterns.get(cut)!.push(keys.length);
+    keys.push({ x: boundary + (offset ?? keyWidth / 2), accidental });
     if (!accidental) boundary += keyWidth;
-    keys.push(key);
-    group.add(key);
   }
+  const white = keyFinish(false),
+    black = keyFinish(true);
+  const pivot = new T.Matrix4();
+  const batches = Array.from(patterns, ([cut, indices]) => {
+    const accidental = cut === -1;
+    const geometry = accidental ? sharp : natural(indices[0] + 21);
+    const pressure = new T.InstancedBufferAttribute(new Float32Array(indices.length), 1);
+    pressure.setUsage(T.DynamicDrawUsage);
+    geometry.setAttribute("pressure", pressure);
+    const mesh = new T.InstancedMesh(geometry, accidental ? black : white, indices.length);
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.userData.keys = indices;
+    indices.forEach((index, i) =>
+      mesh.setMatrixAt(i, pivot.makeTranslation(keys[index].x, 0, 1.643)),
+    );
+    group.add(mesh);
+    return { mesh, pressure, indices, travel: accidental ? 0.084 : 0.056 };
+  });
   for (const mesh of group.children) mesh.castShadow = mesh.receiveShadow = true;
 
   // Local origins are the rear pivots. Black keys have a shorter lever.
+  const last = new Float32Array(88);
   function update(levels: Float32Array) {
-    for (let i = 0; i < keys.length; i++) {
-      const key = keys[i];
-      const accidental = key.geometry === sharp;
-      const level = levels[i];
-      key.rotation.x = level * (accidental ? 0.084 : 0.056);
-      const light = 1 - (1 - level) ** 3;
-      key.material.color.copy(accidental ? black : white).lerp(key.material.emissive, light);
-      key.material.emissiveIntensity = light * 0.44;
+    for (const { mesh, pressure, indices, travel } of batches) {
+      let changed = false;
+      for (let i = 0; i < indices.length; i++) {
+        const index = indices[i];
+        const level = levels[index] < 0.001 ? 0 : levels[index];
+        if (last[index] === level) continue;
+        last[index] = level;
+        changed = true;
+        pivot.makeRotationX(level * travel).setPosition(keys[index].x, 0, 1.643);
+        mesh.setMatrixAt(i, pivot);
+        pressure.setX(i, 1 - (1 - level) ** 3);
+      }
+      if (changed) mesh.instanceMatrix.needsUpdate = pressure.needsUpdate = true;
     }
   }
   return { group, keys, update };

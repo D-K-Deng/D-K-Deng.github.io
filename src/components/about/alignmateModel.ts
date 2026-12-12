@@ -35,7 +35,7 @@ export function createAlignmateModel(zh: boolean, labelFamily: string) {
     groups.get(mat)!.push(vertices);
   }
   const box = (w: number, h: number, d: number, r: number) =>
-    new RoundedBoxGeometry(w, h, d, 3, r);
+    new RoundedBoxGeometry(w, h, d, 2, r);
   function bar(a: T.Vector3, b: T.Vector3, radius: number, mat: T.Material) {
     const offset = b.clone().sub(a);
     const cylinder = new T.CylinderGeometry(
@@ -55,12 +55,12 @@ export function createAlignmateModel(zh: boolean, labelFamily: string) {
     add(new T.TubeGeometry(curve, 48, radius, 10, false), mat, v(0, 0, 0));
   }
   const disk = (r: number, d: number) =>
-    new T.CylinderGeometry(r, r, d, 48).rotateX(Math.PI / 2);
+    new T.CylinderGeometry(r, r, d, 32).rotateX(Math.PI / 2);
   function node(at: T.Vector3, radius: number, color: T.Material) {
     const layer = (z: number) => at.clone().add(v(0, 0, z));
     add(disk(radius, 0.072), pewter, layer(0));
     add(disk(radius * 0.92, 0.037), color, layer(0.044));
-    add(new T.TorusGeometry(radius * 0.77, 0.009, 8, 42), color, layer(0.066));
+    add(new T.TorusGeometry(radius * 0.77, 0.007, 6, 36), pewter, layer(0.066));
     add(disk(radius * 0.27, 0.018), shell, layer(0.066));
   }
 
@@ -68,6 +68,7 @@ export function createAlignmateModel(zh: boolean, labelFamily: string) {
   add(box(3.18, 0.17, 1.04, 0.076), shell, v(0, -1.09, 0));
   add(box(3.02, 0.034, 0.91, 0.016), pewter, v(0, -1.178, 0));
   add(box(2.94, 0.023, 0.85, 0.011), dark, v(0, -1.2, 0));
+  add(box(3.08, 0.014, 1.044, 0.006), brass, v(0, -1.112, 0));
   const planX = 0.93,
     treeX = -0.11;
   const scope = v(treeX, 0.96, 0),
@@ -103,6 +104,24 @@ export function createAlignmateModel(zh: boolean, labelFamily: string) {
   bar(v(treeX, -1.006, -0.035), v(treeX, -0.74, -0.035), 0.033, pewter);
   bar(v(0.53, -1.006, 0.47), v(0.53, -0.77, 0.47), 0.03, pewter);
   bar(v(planX, -1.005, -0.27), v(planX, 1.03, -0.27), 0.022, brass);
+  // Recessed sockets seat all three rails in the base.
+  for (const [x, z] of [
+    [treeX, -0.035],
+    [0.53, 0.47],
+    [planX, -0.27],
+  ]) {
+    const radius = z > 0 ? 0.048 : 0.093;
+    add(
+      new T.CylinderGeometry(radius * 0.87, radius, 0.035, 24),
+      pewter,
+      v(x, -0.994, z),
+    );
+    add(
+      new T.CylinderGeometry(radius * 0.72, radius * 0.76, 0.016, 24),
+      brass,
+      v(x, -0.97, z),
+    );
+  }
   const milestones = [
     v(planX, 0.96, -0.27),
     v(planX, 0.22, -0.27),
@@ -157,10 +176,10 @@ export function createAlignmateModel(zh: boolean, labelFamily: string) {
     ink.fillStyle = "#76648f";
     ink.fillRect(42, y + 44, 9, 41);
     ink.fillStyle = "#615b66";
-    ink.font = `500 45px ${labelFamily}`;
+    ink.font = `500 54px ${labelFamily}`;
     ink.fillText(labels[i][0], 74, y + 82);
     ink.fillStyle = "#26282a";
-    ink.font = `500 82px ${labelFamily}`;
+    ink.font = `500 89px ${labelFamily}`;
     ink.fillText(labels[i][1], 44, y + 201);
     ink.strokeStyle = "#cecbc5";
     ink.lineWidth = 3;
@@ -212,7 +231,7 @@ export function createAlignmateModel(zh: boolean, labelFamily: string) {
     type.fillStyle = "#f5e7cd";
     type.fillRect(0, y, 512, 160);
     type.fillStyle = "#5d4329";
-    type.font = `500 76px ${labelFamily}`;
+    type.font = `500 84px ${labelFamily}`;
     type.fillText(stages[i], 80, y + 106);
   }
   const indexMap = new T.CanvasTexture(plan);
@@ -255,17 +274,44 @@ export function createAlignmateModel(zh: boolean, labelFamily: string) {
     new T.TorusGeometry(0.18, 0.012, 10, 48),
     brass,
   );
+  const guide = new T.Mesh(
+    new T.SphereGeometry(0.039, 16, 10),
+    new T.MeshStandardMaterial({
+      color: 0xc1a5ff,
+      emissive: 0x8341df,
+      metalness: 0.18,
+      roughness: 0.16,
+    }),
+  );
+  selector.add(guide);
+  const planGuide = new T.Mesh(
+    guide.geometry,
+    new T.MeshStandardMaterial({
+      color: 0xffebac,
+      emissive: 0xe59330,
+      metalness: 0.35,
+      roughness: 0.18,
+    }),
+  );
+  milestoneSelector.add(planGuide);
   frame.add(selector, milestoneSelector);
   let progress = 0.5;
   const smooth = T.MathUtils.smootherstep;
+  const forkAt = travel.curves[0].getLength() / travel.getLength();
   function animate(time: number, pointerX = 0, pointerY = 0) {
     const t = (time / 11.8 + 0.24 * progress) % 1;
-    const along = t < 0.46 ? smooth(t, 0.08, 0.43) : 1 - smooth(t, 0.59, 0.95);
+    // Pause at the fork so the return to the checkpoint reads as a decision.
+    const leg = t < 0.5 ? t : 1 - t;
+    const along =
+      forkAt * smooth(leg, 0.045, 0.197) +
+      (1 - forkAt) * smooth(leg, 0.244, 0.444);
     travel.getPoint(along, selector.position);
     selector.position.z += 0.088;
-    selector.scale.setScalar(1 + 0.042 * Math.sin(time * 2.15));
+    const pulse = 1 - smooth(Math.abs(along - forkAt), 0.004, 0.13);
+    selector.scale.setScalar(1 + 0.088 * pulse + 0.024 * Math.sin(time * 2.15));
+    guide.material.emissiveIntensity = 0.42 + 0.8 * pulse;
     // Changing branches restores its planning state along with its conversation.
-    const restoring = smooth(along, 0, 0.4) * (1 - smooth(along, 0.56, 0.99));
+    const restoring = smooth(along, 0, forkAt) * (1 - smooth(along, forkAt, 1));
     milestoneSelector.position
       .copy(milestones[2])
       .lerp(milestones[1], restoring);

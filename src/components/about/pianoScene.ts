@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { createGrandPiano } from "./grandPiano";
 import { createTheatre } from "./pianoTheatre";
 import { createPianoVoice } from "./pianoVoice";
+import { nextFrame } from "./nextFrame";
 import studioAtlas from "./silver-studio.webp?url";
 
 type Note = [start: number, end: number, midi: number, velocity: number];
@@ -14,14 +15,13 @@ export const orbitDefaults = { distance: 11, size: 159, pitch: 16.2, offset: -2 
 type Framing = typeof orbitDefaults;
 
 function lightStage(scene: T.Scene) {
-  // Three reads the atlas height on the first frame that uses it.
-  const environment = new T.TextureLoader().load(studioAtlas, (texture) => {
-    scene.environment = texture;
+  const environment = new T.TextureLoader().loadAsync(studioAtlas).then((map) => {
+    map.mapping = T.CubeUVReflectionMapping;
+    map.colorSpace = T.SRGBColorSpace;
+    map.generateMipmaps = false;
+    map.minFilter = map.magFilter = T.LinearFilter;
+    scene.environment = map;
   });
-  environment.mapping = T.CubeUVReflectionMapping;
-  environment.colorSpace = T.SRGBColorSpace;
-  environment.generateMipmaps = false;
-  environment.minFilter = environment.magFilter = T.LinearFilter;
   scene.environmentIntensity = 0.42;
   const key = new T.DirectionalLight(0xfff4e2, 2.05);
   key.position.set(5, 10, 6);
@@ -73,9 +73,12 @@ function lightStage(scene: T.Scene) {
     patch.position.set(x, -3.02, z);
     scene.add(patch);
   }
-  return () => {
-    key.shadow.dispose();
-    environment.dispose();
+  return {
+    environment,
+    dispose() {
+      key.shadow.dispose();
+      scene.environment?.dispose();
+    },
   };
 }
 
@@ -104,6 +107,7 @@ const silhouette = [
 function disposeMeshes(root: T.Object3D) {
   root.traverse((object) => {
     if (!(object instanceof T.Mesh)) return;
+    if (object instanceof T.InstancedMesh) object.dispose();
     object.geometry.dispose();
     for (const material of [object.material].flat()) {
       material.map?.dispose();
@@ -113,15 +117,12 @@ function disposeMeshes(root: T.Object3D) {
   });
 }
 
-export function createPianoScene(
+export async function createPianoScene(
   canvas: HTMLCanvasElement,
+  context: WebGL2RenderingContext,
   onMagnified?: (value: boolean) => void,
 ) {
-  const renderer = new T.WebGLRenderer({
-    canvas,
-    alpha: true,
-    antialias: true,
-  });
+  const renderer = new T.WebGLRenderer({ canvas, context, alpha: true });
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.91;
   renderer.shadowMap.enabled = true;
@@ -131,18 +132,26 @@ export function createPianoScene(
   renderer.shadowMap.needsUpdate = true;
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(32, 1, 0.1, 60);
-  const piano = createGrandPiano();
-  const theatre = createTheatre();
+  const lights = lightStage(scene);
+  const singerAsset = new GLTFLoader().loadAsync("/models/piano-singer.glb").catch((error) => {
+    console.warn("Could not load the singer", error);
+    return null;
+  });
+  await nextFrame();
+  const piano = await createGrandPiano();
+  await nextFrame();
+  const theatre = await createTheatre();
   scene.add(piano.group, theatre.group);
-  const disposeLights = lightStage(scene);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const events = new AbortController();
   const options = { signal: events.signal };
-  // The keyboard is playable while the textured figure loads.
-  new GLTFLoader().load("/models/piano-singer.glb", ({ scene: singer }) => {
-    if (events.signal.aborted) disposeMeshes(singer);
-    else theatre.addSinger(singer);
-  });
+  let inView = false,
+    front = true,
+    frame = 0,
+    last = 0;
+  function requestDraw() {
+    if (!frame && inView && front && !document.hidden) frame = requestAnimationFrame(draw);
+  }
   let width = 1,
     height = 1;
   let angle = homeAngle,
@@ -185,11 +194,12 @@ export function createPianoScene(
     camera.updateMatrixWorld();
     bounds.makeEmpty();
     for (const p of silhouette) bounds.expandByPoint(point.copy(p).project(camera));
-    // Move closer during the orbit while keeping the lid and feet inside the postcard.
+    // Keep the desktop framing. On portrait cards the 88 keys need the full width.
     const narrow = camera.aspect < 1.25;
     const verticalSpan = narrow ? mix(1.45, 1.54, orbitFrame) : mix(1.82, 1.91, orbitFrame);
+    const orbitSize = narrow && !tuning ? 1.1 : framing.size / 100;
     const fit =
-      mix(1, framing.size / 100, orbitFrame) *
+      mix(1, orbitSize, orbitFrame) *
       Math.min(1.87 / (bounds.max.x - bounds.min.x), verticalSpan / (bounds.max.y - bounds.min.y));
     const detail =
       (2 * radius * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) / keySpan();
@@ -213,12 +223,14 @@ export function createPianoScene(
       height,
     );
   }
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   function resize() {
+    if (width === canvas.clientWidth && height === canvas.clientHeight) return;
     width = canvas.clientWidth;
     height = canvas.clientHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.setSize(width, height, false);
     frameCamera();
+    requestDraw();
   }
   const size = new ResizeObserver(resize);
   size.observe(canvas);
@@ -226,21 +238,30 @@ export function createPianoScene(
 
   let audio: HTMLAudioElement;
   let score: Note[] = [];
+  let previous = -1;
+  let firstNote = 0;
+  let longestNote = 0;
   let request: AbortController | undefined;
   async function follow(player: HTMLAudioElement, src: string) {
     audio = player;
     previous = -1;
+    firstNote = 0;
     score = [];
     request?.abort();
     request = new AbortController();
     const { signal } = request;
+    player.addEventListener("play", requestDraw, { signal });
+    requestDraw();
     try {
       const response = await fetch(
         src.replace("/music/", "/music/score/").replace(".mp3", ".json"),
         { signal },
       );
-      const notes = await response.json();
-      if (!signal.aborted) score = notes;
+      const notes: Note[] = await response.json();
+      if (signal.aborted) return;
+      score = notes;
+      longestNote = notes.reduce((longest, [a, b]) => Math.max(longest, b - a), 0);
+      previous = -1;
     } catch (error) {
       if (!signal.aborted) console.error("Piano score", error);
     }
@@ -256,49 +277,110 @@ export function createPianoScene(
     movement = 0;
   const spark = new T.InstancedMesh(
     new T.OctahedronGeometry(1),
-    new T.MeshBasicMaterial({ color: 0xffbf46 }),
+    new T.MeshBasicMaterial({ toneMapped: false }),
     88,
   );
   spark.frustumCulled = false;
+  spark.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  const amber = new T.Color(0xf6a738),
+    seaGlass = new T.Color(0x29b69f);
+  spark.setColorAt(0, amber);
+  spark.count = 0;
   scene.add(spark);
+  // Compile only the final, lit material variants before the card arrives.
+  // The character can finish loading separately on a slower connection.
+  function uploadPrints(model: T.Group) {
+    model.traverse((part) => {
+      if (part instanceof T.Mesh && part.material.map) renderer.initTexture(part.material.map);
+    });
+  }
+  await lights.environment;
+  await nextFrame();
+  renderer.initTexture(scene.environment!);
+  await nextFrame();
+  uploadPrints(theatre.group);
+  await nextFrame();
+  await renderer.compileAsync(scene, camera);
+  void singerAsset.then(async (asset) => {
+    if (!asset) return;
+    const singer = asset.scene;
+    await nextFrame();
+    if (!events.signal.aborted) {
+      uploadPrints(singer);
+      await renderer.compileAsync(singer, camera, scene);
+    }
+    if (events.signal.aborted) disposeMeshes(singer);
+    else {
+      theatre.addSinger(singer);
+      requestDraw();
+    }
+  });
   const glint = new T.Object3D();
+  const velocity = new Float32Array(88);
   function strike(key: number, strength: number) {
     strikes[key] = time;
+    velocity[key] = strength;
     beat = Math.max(beat, strength);
     levels[key] = Math.max(levels[key], strength);
   }
+  function sampleScore(now: number) {
+    // Seek to the earliest possible sustained note, then move only forwards
+    // while playing. Overlapping voices can end in a different order.
+    if (previous < 0 || now < previous || now - previous > 0.5) {
+      let low = 0,
+        high = score.length;
+      while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (score[mid][0] < now - longestNote) low = mid + 1;
+        else high = mid;
+      }
+      firstNote = low;
+      previous = now - 0.16;
+    }
+    while (firstNote < score.length && score[firstNote][1] <= now) firstNote++;
+    for (let i = firstNote; i < score.length; i++) {
+      const [start, end, midi, velocity] = score[i];
+      if (start > now) break;
+      if (end <= now) continue;
+      const index = midi - 21;
+      const strength = 0.4 + 0.6 * velocity;
+      strengths[index] = Math.max(strengths[index], strength);
+      if (start > previous && now - start < 0.16) strike(index, strength);
+    }
+    previous = now;
+  }
   function animate(dt: number) {
     strengths.fill(0);
-    // Sample intervals directly at the media time. Seeking, buffering and returning
-    // from another page never require replaying missed events or a second timer.
-    if (audio && !audio.paused && !audio.seeking) {
-      const now = audio.currentTime;
-      for (const [start, end, midi, velocity] of score) {
-        if (start > now) break;
-        if (end <= now) continue;
-        const index = midi - 21;
-        const strength = 0.4 + 0.6 * velocity;
-        strengths[index] = Math.max(strengths[index], strength);
-        if (start > previous && now - start < 0.16) strike(index, strength);
-      }
-      previous = now;
-    } else previous = -1;
+    if (audio && !audio.paused && !audio.seeking) sampleScore(audio.currentTime);
+    else previous = -1;
     for (const index of held.values()) strengths[index] = 1;
     spark.count = 0;
     for (let i = 0; i < 88; i++) {
+      if (reduced.matches) {
+        levels[i] = strengths[i];
+        continue;
+      }
       const speed = strengths[i] > levels[i] ? 55 : 18;
       if (time - strikes[i] > 0.065 || strengths[i] > levels[i])
         levels[i] = mix(strengths[i], levels[i], Math.exp(-speed * dt));
-      const age = (time - strikes[i]) / 0.57;
-      if (age >= 1 || reduced.matches) continue;
-      const s = 0.047 * (1 - age);
-      glint.scale.set(s, 1.85 * s, s);
-      glint.position.set(piano.keys[i].position.x, 0.09 + age * 0.81, 2.12 - age * 0.22);
-      glint.rotation.y = age * 5;
+      const age = (time - strikes[i]) / 0.72;
+      if (age >= 1) continue;
+      const { x, accidental } = piano.keys[i];
+      const rise = age * (1.7 - 0.7 * age);
+      const s = (0.022 + 0.028 * velocity[i]) * (1 - age * age);
+      glint.scale.set(s, (2.3 - 1.2 * age) * s, s * 0.68);
+      glint.position.set(
+        x + 0.084 * age * Math.sin(i * 7 + age * 4),
+        0.09 + rise * (0.32 + 0.64 * velocity[i]),
+        (accidental ? 2.05 : 2.37) - rise * 0.47,
+      );
+      glint.rotation.set(0, age * 5 + i, 0.22 * Math.sin(age * 5 + i));
       glint.updateMatrix();
+      spark.setColorAt(spark.count, accidental ? amber : seaGlass);
       spark.setMatrixAt(spark.count++, glint.matrix);
     }
-    spark.instanceMatrix.needsUpdate = true;
+    spark.visible = spark.count > 0;
+    if (spark.visible) spark.instanceMatrix.needsUpdate = spark.instanceColor!.needsUpdate = true;
     piano.update(levels);
     movement = mix(beat, movement, Math.exp(-dt * 24));
     beat *= Math.exp(-dt * 6);
@@ -308,8 +390,8 @@ export function createPianoScene(
   const ray = new T.Raycaster();
   const keyboard = new T.Plane(new T.Vector3(0, 1, 0), 0);
   const whiteKeys = piano.keys
-    .map((key, index) => ({ index, x: key.position.x }))
-    .filter(({ index }) => ![1, 3, 6, 8, 10].includes((index + 21) % 12));
+    .map((key, index) => ({ ...key, index }))
+    .filter((key) => !key.accidental);
   function aim(event: MouseEvent) {
     const rect = canvas.getBoundingClientRect();
     ray.setFromCamera(
@@ -322,13 +404,8 @@ export function createPianoScene(
   }
   function hit(event: PointerEvent) {
     aim(event);
-    const key = ray.intersectObjects(piano.keys, false)[0];
-    if (key) {
-      const front = ray.intersectObjects(piano.group.children, false)[0];
-      return front.object === key.object
-        ? piano.keys.indexOf(key.object as (typeof piano.keys)[number])
-        : -1;
-    }
+    const hit = ray.intersectObjects(piano.group.children, false)[0];
+    if (hit?.instanceId !== undefined) return hit.object.userData.keys[hit.instanceId];
     // Taps on a narrow seam belong to the adjacent ivory key.
     if (
       camera.position.z < 1.64 ||
@@ -344,6 +421,7 @@ export function createPianoScene(
   }
   function lift(id: number) {
     resumeAt = time + 5;
+    requestDraw();
     const index = held.get(id);
     held.delete(id);
     if (index !== undefined && !Array.from(held.values()).includes(index))
@@ -369,6 +447,7 @@ export function createPianoScene(
     if (next === desiredScale) return false;
     desiredScale = next;
     resumeAt = time + 5;
+    requestDraw();
     return true;
   }
   canvas.addEventListener(
@@ -422,6 +501,7 @@ export function createPianoScene(
     (event) => {
       const pointer = pointers.get(event.pointerId);
       if (!pointer) return;
+      requestDraw();
       const dx = event.clientX - pointer.position.x,
         dy = event.clientY - pointer.position.y;
       pointer.position.set(event.clientX, event.clientY);
@@ -460,19 +540,29 @@ export function createPianoScene(
   );
 
   let selected = 39;
+  // A–K is the octave above middle C. Each key gets its own voice, just
+  // like each finger on a touch screen. Reserve -1 for the arrow-key cursor.
+  const octave = Array.from("AWSEDFTGYHUJK", (letter) => "Key" + letter);
+  function selectNote(index: number, id: number) {
+    selected = index;
+    if (zoomed && Math.abs(piano.keys[index].x - pan) > keySpan() / (2 * scale) - 0.08) {
+      pan = piano.keys[index].x;
+      frameCamera();
+    }
+    play(id, index);
+  }
   canvas.addEventListener(
     "keydown",
     (event) => {
-      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const semitone = octave.indexOf(event.code);
+      if (semitone >= 0) {
         event.preventDefault();
-        selected = clamp(selected + (event.key === "ArrowRight" ? 1 : -1), 0, 87);
-        if (zoomed) {
-          pan = piano.keys[selected].position.x;
-          frameCamera();
-        }
-        play(-1, selected);
+        if (!event.repeat) selectNote(39 + semitone, -2 - semitone);
+      } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        selectNote(clamp(selected + (event.key === "ArrowRight" ? 1 : -1), 0, 87), -1);
       } else if (event.key === "+" || event.key === "-" || event.key === "=") {
-        if (event.ctrlKey || event.metaKey) return;
         event.preventDefault();
         zoomBy(event.key === "-" ? 1 / 1.22 : 1.22);
       } else if (event.code === "Space" || event.key === "Enter") {
@@ -482,7 +572,15 @@ export function createPianoScene(
     },
     options,
   );
-  canvas.addEventListener("keyup", () => lift(-1), options);
+  canvas.addEventListener(
+    "keyup",
+    (event) => {
+      const semitone = octave.indexOf(event.code);
+      if (semitone >= 0) lift(-2 - semitone);
+      else if (["ArrowLeft", "ArrowRight", "Space", "Enter"].includes(event.code)) lift(-1);
+    },
+    options,
+  );
   function releaseAll() {
     for (const id of held.keys()) lift(id);
     pointers.clear();
@@ -491,14 +589,12 @@ export function createPianoScene(
   canvas.addEventListener("blur", releaseAll, options);
   window.addEventListener("blur", releaseAll, options);
 
-  let previous = -1,
-    frame = 0,
-    last = 0;
   function smooth(current: number, goal: number, dt: number, rate: number) {
     if (reduced.matches || Math.abs(goal - current) < 0.0001) return goal;
     return mix(goal, current, Math.exp(-dt * rate));
   }
   function draw(now: number) {
+    frame = 0;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     time += dt;
@@ -530,14 +626,30 @@ export function createPianoScene(
     }
     animate(dt);
     renderer.render(scene, camera);
-    frame = requestAnimationFrame(draw);
+    // With reduced motion a paused instrument is a still life. Input, playback
+    // or an arriving model wakes it without a permanent rendering loop.
+    if (!reduced.matches || (orbit && !zoomed) || (audio && !audio.paused)) requestDraw();
+  }
+  function syncRendering() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    if (inView && front && !document.hidden) {
+      last = performance.now();
+      requestDraw();
+    } else {
+      releaseAll();
+      previous = -1;
+      levels.fill(0);
+      strikes.fill(-1);
+    }
   }
   const visible = new IntersectionObserver(([entry]) => {
-    cancelAnimationFrame(frame);
-    if (entry.isIntersecting) frame = requestAnimationFrame(draw);
-    else releaseAll();
+    inView = entry.isIntersecting;
+    syncRendering();
   });
   visible.observe(canvas);
+  document.addEventListener("visibilitychange", syncRendering, options);
+  reduced.addEventListener("change", requestDraw, options);
 
   function focusKeys(value: boolean) {
     // Take the short way home even after several full turns.
@@ -548,16 +660,23 @@ export function createPianoScene(
     zoomed = value;
     pan = 0;
     resumeAt = time + 3;
+    requestDraw();
   }
 
   return {
     follow,
     focusKeys,
+    setFront(value: boolean) {
+      if (front === value) return;
+      front = value;
+      syncRendering();
+    },
     tuneCamera(values: Framing, onInput: typeof adjust) {
       tuning = values;
       adjust = onInput;
       orbitFrame = 1;
       frameCamera();
+      requestDraw();
     },
     viewAngle() {
       return (
@@ -567,6 +686,7 @@ export function createPianoScene(
     setOrbit(enabled: boolean) {
       if (enabled && !orbit) resumeAt = time;
       orbit = enabled;
+      requestDraw();
     },
     resetView() {
       focusKeys(false);
@@ -578,10 +698,10 @@ export function createPianoScene(
       size.disconnect();
       visible.disconnect();
       voice?.dispose();
-      disposeLights();
+      lights.dispose();
       disposeMeshes(scene);
-      spark.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
     },
   };
 }

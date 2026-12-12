@@ -8,10 +8,11 @@
   export let zh: boolean;
   let section: HTMLElement;
   let canvas: HTMLCanvasElement;
-  let scene: ReturnType<typeof createPianoScene> | undefined;
+  let scene: Awaited<ReturnType<typeof createPianoScene>> | undefined;
   let audio: HTMLAudioElement | undefined;
   let playing = false;
   let elapsed = 0;
+  let preview = -1;
   let close = false;
   let turned = false;
   let magnified = false;
@@ -21,10 +22,14 @@
   let inView = false;
   $: track = $musicPlayer?.track ?? 0;
   $: wave = recordingWaves[recordings[track].src];
+  $: shortcut = zh
+    ? "白键 A S D F G H J K，黑键 W E T Y U，可同时按下多个键"
+    : "White keys A S D F G H J K · Black keys W E T Y U · Hold several for a chord";
   $: action = playing ? (zh ? "暂停" : "Pause") : zh ? "播放" : "Play";
   $: if (inView) $musicPlayer?.start();
   $: scene?.focusKeys(close);
-  $: scene?.setOrbit(orbit && !turned);
+  $: scene?.setOrbit(orbit);
+  $: scene?.setFront(!turned);
   $: if (audio && scene) scene.follow(audio, recordings[track].src);
 
   function clock(seconds: number) {
@@ -69,16 +74,23 @@
       async ([entry]) => {
         if (!entry.isIntersecting) return;
         near.disconnect();
+        const context = canvas.getContext("webgl2", { alpha: true, antialias: true });
+        if (!context) {
+          unavailable = true;
+          return;
+        }
         try {
           const { createPianoScene } = await import("./pianoScene");
           if (disposed) return;
-          scene = createPianoScene(canvas, (value) => (magnified = value));
+          const next = await createPianoScene(canvas, context, (value) => (magnified = value));
+          if (disposed) next.dispose();
+          else scene = next;
         } catch (error) {
           unavailable = true;
           console.error("Piano scene", error);
         }
       },
-      { rootMargin: "800px" },
+      { rootMargin: "1600px" },
     );
     near.observe(canvas);
     // Preload offscreen, but wait until the piano itself comes into view to play.
@@ -112,22 +124,21 @@
   aria-label={zh ? "钢琴与翻唱" : "Piano and covers"}
 >
   <ProfileCoda {zh} {magnified} bind:turned>
-    <div class="stage">
+    <div class="stage" role={scene ? "application" : "img"} aria-label={zh ? "钢琴" : "Piano"}>
+      {#if !scene}
+        <img class="stage-print" src="/image/studies/piano-stage.webp"
+          alt={zh ? "三角钢琴上的歌手与狐狸" : "The singer and fox on the grand piano"}
+          loading="lazy" width="1230" height="832" />
+      {/if}
       <canvas
         bind:this={canvas}
-        tabindex="0"
-        role="application"
+        tabindex={scene ? 0 : -1}
+        aria-hidden={!scene}
         aria-label={zh
-          ? "88 键钢琴，左右方向键选音，空格弹奏"
-          : "88-key piano. Choose a note with the arrow keys and play with Space."}
+          ? "88 键钢琴，左右方向键选音，空格弹奏。" + shortcut
+          : "88-key piano. Choose a note with the arrow keys and play with Space. " + shortcut}
       ></canvas>
-      {#if unavailable}
-        <p>
-          {zh
-            ? "此浏览器无法显示三维钢琴，仍可在下方听歌。"
-            : "The 3D piano is unavailable in this browser. You can still listen below."}
-        </p>
-      {/if}
+      {#if scene}<span class="shortcuts" aria-hidden="true">{shortcut}</span>{/if}
     </div>
   </ProfileCoda>
   <div class="player">
@@ -170,6 +181,11 @@
             class:heard={i / wave.peaks.length < elapsed / wave.duration}
           ></i>
         {/each}
+        {#if preview >= 0}
+          <span class="seek-time" aria-hidden="true" style:left={preview * 100 + "%"}>
+            {clock(preview * wave.duration)}
+          </span>
+        {/if}
         <input
           type="range"
           min="0"
@@ -178,6 +194,9 @@
           value={elapsed}
           aria-label={zh ? "播放进度" : "Playback position"}
           aria-valuetext={clock(elapsed)}
+          on:pointermove={(event) => preview = Math.min(1, Math.max(0, event.offsetX / event.currentTarget.clientWidth))}
+          on:pointerleave={() => preview = -1}
+          on:pointercancel={() => preview = -1}
           on:input={(event) => {
             elapsed = event.currentTarget.valueAsNumber;
             const player = audio;
@@ -254,6 +273,8 @@
                 : "Play close up"}
           </button>
         </div>
+      {:else if unavailable && !turned}
+        <span>{zh ? "此浏览器不支持 3D 钢琴，仍可听歌。" : "3D piano unavailable. You can still play the songs."}</span>
       {/if}
       <a data-no-swup href="#profile">{zh ? "回到开头" : "Back to top"} ↑</a>
     </div>
@@ -290,6 +311,39 @@
     position: absolute;
     inset: 0;
   }
+  .stage-print {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .shortcuts {
+    display: none;
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    bottom: 3%;
+    padding: .4rem .8rem;
+    font-size: .75rem;
+    background: var(--profile-paper);
+    color: var(--profile-ink);
+    border-radius: 1rem;
+    pointer-events: none;
+    box-shadow: 0 3px 12px #15141b14;
+  }
+  @media (min-width: 1180px) {
+    canvas:focus-visible + .shortcuts {
+      display: block;
+    }
+  }
+  @media (max-width: 760px) {
+    .stage-print {
+      object-fit: cover;
+    }
+  }
+  canvas[aria-hidden="true"] {
+    pointer-events: none;
+  }
   canvas {
     position: absolute;
     inset: 0;
@@ -302,12 +356,6 @@
   }
   canvas:active {
     cursor: grabbing;
-  }
-  .stage p {
-    position: absolute;
-    top: 48%;
-    width: 100%;
-    text-align: center;
   }
   .player {
     justify-self: center;
@@ -389,10 +437,29 @@
   }
   .wave i {
     flex: 1;
-    background: color-mix(in srgb, currentColor 30%, transparent);
+    background: color-mix(in srgb, currentColor 48%, transparent);
     border-radius: 2px;
   }
   .wave i.heard {
+    background: var(--profile-ink);
+  }
+  .seek-time {
+    position: absolute;
+    bottom: 100%;
+    transform: translateX(-50%);
+    color: var(--profile-paper);
+    background: var(--profile-ink);
+    border-radius: .32rem;
+    padding: .2rem .48rem;
+    pointer-events: none;
+  }
+  .seek-time::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    width: 1px;
+    height: 38px;
     background: var(--profile-ink);
   }
   .wave input {

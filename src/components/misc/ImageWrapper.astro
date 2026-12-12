@@ -8,12 +8,16 @@ interface Props {
   alt?: string;
   position?: string;
   basePath?: string;
+  width?: number;
+  widths?: number[];
+  sizes?: string;
+  loading?: "lazy" | "eager";
 }
 
 import { Image } from "astro:assets";
 import { url } from "../../utils/url-utils";
 
-const { id, src, alt, position = "center", basePath = "/" } = Astro.props;
+const { id, src, alt, position = "center", basePath = "/", loading = "lazy" } = Astro.props;
 const className = Astro.props.class;
 
 const isLocal = !(
@@ -55,13 +59,23 @@ const imageStyle = `object-position: ${position}`;
   </div>
   {
     isLocal && img && (
-      <Image src={img} alt={alt || ""} class={imageClass} style={imageStyle} />
+      <Image
+        src={img}
+        width={Astro.props.width}
+        widths={Astro.props.widths}
+        sizes={Astro.props.sizes}
+        {loading}
+        alt={alt || ""}
+        class={imageClass}
+        style={imageStyle}
+      />
     )
   }
   {
     !isLocal && (
       <img
         src={isPublic ? url(src) : src}
+        {loading}
         alt={alt || ""}
         class={imageClass}
         style={imageStyle}

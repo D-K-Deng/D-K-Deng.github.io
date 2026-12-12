@@ -1,10 +1,12 @@
 import * as T from "three";
 import { Model, type Point } from "./miniatureCasting";
+import { nextFrame } from "./nextFrame";
 import { pianoOutline } from "./grandPiano";
 import { createFox } from "./pianoFox";
+import { contactShade } from "./contactShade";
 
 function oval(model: Model, color: number, at: Point, size: Point) {
-  model.solid(new T.SphereGeometry(1, 20, 14).scale(...size), color, at);
+  model.solid(new T.SphereGeometry(1, 16, 10).scale(...size), color, at);
 }
 
 function makeSun(material: T.Material) {
@@ -12,6 +14,10 @@ function makeSun(material: T.Material) {
   oval(model, 0xffc221, [0, 0, 0], [0.303, 0.287, 0.18]);
   for (const side of [-1, 1])
     oval(model, 0x321e19, [side * 0.12, 0.041, 0.163], [0.021, 0.051, 0.016]);
+  for (const side of [-1, 1]) {
+    oval(model, 0xfff1b6, [side * 0.12 - 0.004, 0.057, 0.178], [0.008, 0.012, 0.004]);
+    oval(model, 0xff943d, [side * 0.175, -0.044, 0.146], [0.031, 0.014, 0.008]);
+  }
   const smile = new T.CatmullRomCurve3(
     [
       [-0.085, -0.035],
@@ -53,7 +59,7 @@ function makeCloud(material: T.Material) {
   return model.finish(material);
 }
 
-function meadow(material: T.Material) {
+async function meadow(material: T.Material) {
   const shape = pianoOutline(0.172);
   const grass = new T.ShapeGeometry(shape, 32);
   const { position, uv } = grass.attributes;
@@ -81,15 +87,17 @@ function meadow(material: T.Material) {
   }
   const blades = ["#fffbb945", "#51874529", "#d5fa7e48", "#42856122"];
   ctx.lineCap = "round";
-  for (let i = 0; i < 18000; i++) {
-    const x = random() * 6 - 3,
-      z = random() * 5 - 3.5;
-    const length = 0.015 + random() * 0.045;
-    ctx.strokeStyle = blades[i % blades.length];
-    ctx.lineWidth = 0.006 + random() * 0.012;
+  for (const color of blades) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 0.009;
     ctx.beginPath();
-    ctx.moveTo(x, z);
-    ctx.lineTo(x + length * Math.sin(z * 4 + x * 2) * 0.6, z - length);
+    for (let i = 0; i < 2300; i++) {
+      const x = random() * 6 - 3,
+        z = random() * 5 - 3.5;
+      const length = 0.015 + random() * 0.045;
+      ctx.moveTo(x, z);
+      ctx.lineTo(x + length * Math.sin(z * 4 + x * 2) * 0.6, z - length);
+    }
     ctx.stroke();
   }
   ctx.beginPath();
@@ -108,7 +116,55 @@ function meadow(material: T.Material) {
     new T.MeshStandardMaterial({ map, roughness: 1 }),
   );
 
+  // Short tufts have an anchored root and a flexible sunlit tip. All of
+  // them share one mesh and one time uniform, even when viewed close up.
+  const wind = { value: 0 };
+  const vertices: number[] = [],
+    colors: number[] = [];
+  const shades = [0x699842, 0x86b94a, 0x81b450, 0x76b867].map((c) => new T.Color(c));
+  const tip = new T.Color(0xe7ef9a);
+  ctx.beginPath();
+  for (const p of pianoOutline(0.3).getPoints(20)) ctx.lineTo(p.x, -p.y);
+  ctx.closePath();
+  for (let i = 0; i < 2900; i++) {
+    const x = random() * 5.4 - 2.7,
+      z = random() * 4.5 - 3.18;
+    if (!ctx.isPointInPath(((x + 3) * 1024) / 6, ((z + 4) * 1024) / 6)) continue;
+    const shade = shades[i % shades.length];
+    for (let j = 0; j < 3; j++) {
+      const a = i * 2.4 + j * 2.09;
+      const dx = Math.cos(a) * 0.012,
+        dz = Math.sin(a) * 0.012;
+      const h = 0.022 + random() * 0.052;
+      vertices.push(x - dx, 0, z - dz, x + dx, 0, z + dz, x - dz * 2, h, z + dx * 2);
+      colors.push(shade.r, shade.g, shade.b, shade.r, shade.g, shade.b, tip.r, tip.g, tip.b);
+    }
+  }
+  const blades3d = new T.BufferGeometry();
+  blades3d.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+  blades3d.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  const leafInk = new T.MeshBasicMaterial({
+    vertexColors: true,
+    side: T.DoubleSide,
+    toneMapped: false,
+  });
+  leafInk.onBeforeCompile = (shader) => {
+    shader.uniforms.meadowTime = wind;
+    shader.vertexShader =
+      "uniform float meadowTime;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        float breeze = .42*sin(2.8*position.x + 2.*position.z - 1.62*meadowTime);
+        breeze += .14*sin(7.6*position.z - 2.14*meadowTime);
+        transformed.x += position.y * (.16 + breeze);
+        transformed.z += position.y * .23 * breeze;`,
+      );
+  };
+  lawn.add(new T.Mesh(blades3d, leafInk));
+
   // Small clusters follow the bent rim, leaving the middle free for the fox.
+  await nextFrame();
   const plants = new Model();
   const border = pianoOutline(0.44).getSpacedPoints(94);
   for (const [i, p] of border.entries()) {
@@ -117,7 +173,7 @@ function meadow(material: T.Material) {
     const z = -p.y + (random() - 0.5) * 0.22;
     for (let j = -1; j <= 1; j++) {
       const length = 0.04 + random() * 0.07;
-      const leaf = new T.SphereGeometry(1, 7, 5).scale(0.018, length, 0.011);
+      const leaf = new T.SphereGeometry(1, 5, 3).scale(0.018, length, 0.011);
       plants.solid(
         leaf,
         j ? 0x499666 : 0xa5d54d,
@@ -131,36 +187,20 @@ function meadow(material: T.Material) {
     const color = [0xfff9de, 0xff997b, 0xffe471, 0xf1d5ff][(i / 2) % 4];
     for (let k = 0; k < 5; k++) {
       const a = (k * 2 * Math.PI) / 5;
-      const petal = new T.SphereGeometry(0.022, 7, 5);
+      const petal = new T.SphereGeometry(0.024, 6, 4).scale(1, 0.75, 0.74);
       plants.solid(petal, color, [
         x + 0.027 * Math.cos(a),
         height + 0.019 * Math.sin(a),
         z - 0.019 * Math.sin(a),
       ]);
     }
-    plants.solid(new T.SphereGeometry(0.019, 8, 6), 0xffac26, [x, height + 0.012, z + 0.012]);
+    plants.solid(new T.SphereGeometry(0.019, 6, 4), 0xffac26, [x, height + 0.012, z + 0.012]);
   }
   lawn.add(plants.finish(material));
-  return lawn;
+  return { lawn, wind };
 }
 
-function footShadow(width: number, depth: number) {
-  const shadow = new T.Mesh(
-    new T.CircleGeometry(1, 36),
-    new T.MeshBasicMaterial({
-      color: 0x4a592c,
-      transparent: true,
-      opacity: 0.14,
-      depthWrite: false,
-    }),
-  );
-  shadow.scale.set(width, depth, 1);
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.005;
-  return shadow;
-}
-
-export function createTheatre() {
+export async function createTheatre() {
   let face: T.Mesh | undefined;
   const group = new T.Group();
   group.position.y = 0.327;
@@ -170,20 +210,26 @@ export function createTheatre() {
   const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.46 });
   const fox = createFox();
   fox.group.scale.setScalar(0.88);
-  const petShadow = footShadow(0.36, 0.23),
-    singerShadow = footShadow(0.7, 0.35);
-  singerShadow.position.z = -0.045;
+  const contact = contactShade(0x283d22);
+  const petShadow = contact(0.55, 0.39, 0.49),
+    singerShadow = contact(0.94, 0.51, 0.51);
+  singerShadow.position.set(-0.1, 0.005, -0.07);
+  const performer = new T.Group();
+  await nextFrame();
+  const { lawn, wind } = await meadow(material);
+  await nextFrame();
   const { sun, rays } = makeSun(material);
   sun.position.set(-1.37, 2.72, -0.15);
   sun.scale.setScalar(0.84);
-  const clouds = [makeCloud(material), makeCloud(material), makeCloud(material)];
+  const cloud = makeCloud(material);
+  const clouds = [cloud, cloud.clone(), cloud.clone()];
   clouds[0].position.set(-1.97, 1.55, 0.16);
   clouds[1].position.set(0.48, 3.62, -0.24);
   clouds[1].scale.setScalar(0.73);
   clouds[2].position.set(1.65, 2.38, -0.36);
   const cloudHeights = clouds.map((cloud) => cloud.position.y);
   cast.add(fox.group, petShadow, sun, ...clouds);
-  group.add(meadow(material), cast);
+  group.add(lawn, cast);
   // Moving paws use their own contact shadow instead of the baked lid shadow.
   fox.group.traverse((part) => {
     part.castShadow = false;
@@ -195,12 +241,20 @@ export function createTheatre() {
       singer.scale.setScalar(2.98);
       singer.position.set(-0.035, 1.49, -0.045);
       face = singer.getObjectByName("Singer") as T.Mesh;
-      cast.add(singer, singerShadow);
+      performer.add(singer);
+      cast.add(performer, singerShadow);
     },
     update(time: number, beat: number) {
+      wind.value = time;
       fox.update(time, beat);
       const { x, z } = fox.group.position;
-      petShadow.position.set(x, 0.005, z);
+      petShadow.position.set(x - 0.04, 0.005, z);
+      petShadow.rotation.y = fox.group.rotation.y;
+      performer.rotation.set(
+        -0.012 + beat * 0.026,
+        0.061 * Math.sin(time * 1.24) + 0.027 * x,
+        0.018 * Math.sin(time * 2.48),
+      );
       if (face) {
         const shapes = face.morphTargetDictionary!;
         const expression = face.morphTargetInfluences!;

@@ -16,24 +16,18 @@ const copy = getSiteCopy(locale);
        class="group block relative mx-auto mt-1 lg:mx-0 lg:mt-0 mb-3
        max-w-[12rem] lg:max-w-none overflow-hidden rounded-xl active:scale-95 profile-link-area">
         
-        <div id="profile-mask" class="absolute inset-0 z-50 flex items-center justify-center transition-all duration-500 opacity-0 pointer-events-none">
-            <div class="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-            <Icon name="fa6-regular:address-card"
-                  class="relative z-10 transition opacity-0 scale-90 group-hover:scale-100 group-hover:opacity-100 text-white text-5xl drop-shadow-lg">
-            </Icon>
-        </div>
-
-        <canvas id="split-canvas" class="absolute inset-0 z-40 w-full h-full cursor-pointer transition-opacity duration-500"></canvas>
-
-        <div id="source-image-container" class="w-full h-full opacity-0 pointer-events-none transition-opacity duration-500">
-            <ImageWrapper src={config.avatar || ""} alt={copy.profileImage} class="mx-auto lg:w-full h-full lg:mt-0 object-cover"></ImageWrapper>
-        </div>
+        <ImageWrapper src={config.avatar || ""} width={576} alt={copy.profileImage}
+            class="portrait w-full h-full" />
+        <canvas aria-hidden="true" class="portrait-dots"></canvas>
+        <span class="portrait-link" aria-hidden="true">
+            <Icon name="fa6-solid:arrow-up-right-from-square" />
+        </span>
     </a>
 
     <div class="px-2">
         <div class="font-bold text-xl text-center mb-1 dark:text-neutral-50 transition">{config.name}</div>
         <div class="h-1 w-5 bg-[var(--primary)] mx-auto rounded-full mb-2 transition"></div>
-        <div class="text-center text-neutral-400 mb-2.5 transition" set:html={copy.profileBio}></div>
+        <div class="text-center text-neutral-600 dark:text-neutral-300 mb-2.5 transition" set:html={copy.profileBio}></div>
         <div class="flex gap-2 justify-center mb-1">
             {config.links.length > 1 && config.links.map(item =>
                     <a rel="me" aria-label={item.name} href={item.url} target="_blank" class="btn-regular rounded-lg h-10 w-10 active:scale-90">
@@ -49,263 +43,102 @@ const copy = getSiteCopy(locale);
     </div>
 </div>
 
+<style>
+    .portrait-dots {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+    }
+    .portrait-link {
+        position: absolute;
+        bottom: .75rem;
+        right: .75rem;
+        width: 2rem;
+        aspect-ratio: 1;
+        display: grid;
+        place-items: center;
+        background: var(--card-bg);
+        color: var(--primary);
+        border-radius: 50%;
+        opacity: 0;
+    }
+    .profile-link-area:is(:hover, :focus-visible) .portrait-link {
+        opacity: 1;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        .portrait-link {
+            transition: opacity .2s, transform .4s cubic-bezier(.2,.8,.3,1);
+            transform: translate(-5px,5px);
+        }
+        .portrait {
+            transition: transform .65s cubic-bezier(.2,.8,.3,1);
+        }
+        .profile-link-area:is(:hover, :focus-visible) .portrait-link {
+            transform: none;
+        }
+        .profile-link-area:is(:hover, :focus-visible) .portrait {
+            transform: scale(1.045);
+        }
+    }
+</style>
+
 <script>
-    const MIN_RESOLUTION = 12;
-    const AUTO_COMPLETE_RATIO = 0.7;
-    const BLUR_FACTOR = 10;
-    type ProfileEffectWindow = Window & typeof globalThis & {
-        __profileAvatarRevealed?: boolean;
-        __profileAvatarEffectCleanup?: () => void;
-        __profileAvatarSwupHookBound?: boolean;
-        __profileAvatarLifecycleBound?: boolean;
-    };
-    const profileEffectWindow = window as ProfileEffectWindow;
-
-    class Particle {
-        x: number;
-        y: number;
-        w: number;
-        h: number;
-        children: Particle[];
-        isLeaf: boolean;
-
-        constructor(x: number, y: number, w: number, h: number) {
-            this.x = x;
-            this.y = y;
-            this.w = w;
-            this.h = h;
-            this.children = [];
-            this.isLeaf = true;
-        }
-
-        draw(ctx: CanvasRenderingContext2D, sourceImg: CanvasImageSource, scale: number, imgOffsetX: number, imgOffsetY: number) {
-            if (!this.isLeaf) {
-                for (const child of this.children) {
-                    child.draw(ctx, sourceImg, scale, imgOffsetX, imgOffsetY);
-                }
-                return;
-            }
-
-            const sx = (this.x - imgOffsetX) / scale;
-            const sy = (this.y - imgOffsetY) / scale;
-            const sw = this.w / scale;
-            const sh = this.h / scale;
-
-            if (this.w <= MIN_RESOLUTION) {
-                ctx.drawImage(sourceImg, sx, sy, sw, sh, this.x, this.y, this.w + 0.5, this.h + 0.5);
-            } else {
-                ctx.save();
-                ctx.beginPath();
-                const radius = this.w / 2;
-                const cx = this.x + radius;
-                const cy = this.y + radius;
-                ctx.arc(cx, cy, radius * 1.02, 0, Math.PI * 2);
-                ctx.closePath();
-                ctx.clip();
-
-                const blurAmount = Math.max(2, this.w / BLUR_FACTOR);
-                ctx.filter = `blur(${blurAmount}px)`;
-
-                ctx.drawImage(sourceImg, sx, sy, sw, sh, this.x - 1, this.y - 1, this.w + 2, this.h + 2);
-                ctx.restore();
-            }
-        }
-
-        split() {
-            if (!this.isLeaf) return;
-            const halfW = this.w / 2;
-            const halfH = this.h / 2;
-            this.children.push(
-                new Particle(this.x, this.y, halfW, halfH),
-                new Particle(this.x + halfW, this.y, halfW, halfH),
-                new Particle(this.x, this.y + halfH, halfW, halfH),
-                new Particle(this.x + halfW, this.y + halfH, halfW, halfH)
-            );
-            this.isLeaf = false;
-        }
-
-        checkMouse(mouseX: number, mouseY: number) {
-            if (mouseX < this.x || mouseX > this.x + this.w ||
-                mouseY < this.y || mouseY > this.y + this.h) {
-                return;
-            }
-
-            if (this.isLeaf) {
-                if (this.w > MIN_RESOLUTION) { 
-                    this.split();
-                    this.children.forEach(c => c.checkMouse(mouseX, mouseY));
-                }
-            } else {
-                for (const child of this.children) {
-                    child.checkMouse(mouseX, mouseY);
-                }
-            }
-        }
-
-        getRestoredArea(): number {
-            if (this.isLeaf) {
-                if (this.w <= MIN_RESOLUTION) {
-                    return this.w * this.h;
-                }
-                return 0;
-            } else {
-                let sum = 0;
-                for (const child of this.children) {
-                    sum += child.getRestoredArea();
-                }
-                return sum;
-            }
-        }
+    const portrait = document.querySelector<HTMLCanvasElement>('.portrait-dots');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    if (portrait && !reduce.matches) {
+        const view = new IntersectionObserver(([entry]) => {
+            if (!entry.isIntersecting) return;
+            view.disconnect();
+            void revealPortrait(portrait);
+        });
+        view.observe(portrait);
     }
 
-    function initSplitEffect() {
-        const linkArea = document.querySelector('.profile-link-area');
-        const canvas = document.getElementById('split-canvas')!;
-        const imgContainer = document.getElementById('source-image-container')!;
-        const img = imgContainer.querySelector('img')!;
-        const mask = document.getElementById('profile-mask')!;
-
-        if (!canvas || !img || !linkArea || !mask) return;
-
-        const initialRect = linkArea.getBoundingClientRect();
-        if (initialRect.width <= 0 || initialRect.height <= 0) return;
-
-        const cvs = canvas as HTMLCanvasElement;
-        if (cvs.dataset.splitEffectInitialized === 'true') return;
-        cvs.dataset.splitEffectInitialized = 'true';
-
-        profileEffectWindow.__profileAvatarEffectCleanup?.();
-
-        const revealPhoto = () => {
-            cvs.style.opacity = '0';
-            cvs.style.pointerEvents = 'none';
-            imgContainer.classList.remove('opacity-0');
-            mask.classList.remove('opacity-0', 'pointer-events-none');
-        };
-
-        if (profileEffectWindow.__profileAvatarRevealed) {
-            revealPhoto();
-            return;
+    // A short halftone wipe echoes the signature. The plain photograph remains
+    // visible with scripts off, on touch devices and after the final frame.
+    async function revealPortrait(canvas: HTMLCanvasElement) {
+        const link = canvas.parentElement!;
+        const photo = link.querySelector('img')!;
+        const ctx = canvas.getContext('2d')!;
+        await photo.decode();
+        const size = canvas.width = canvas.height = 480;
+        const step = 16;
+        const pointer = { x: -size, y: -size };
+        function track(event: PointerEvent) {
+            const rect = link.getBoundingClientRect();
+            pointer.x = (event.clientX - rect.left) * size / rect.width;
+            pointer.y = (event.clientY - rect.top) * size / rect.height;
         }
-
-        const ctx = cvs.getContext('2d');
-        if (!ctx) return;
-
-        let rootParticle: Particle | null = null;
-        let animationFrameId = 0;
-        let resizeTimer = 0;
-        let drawParams = { scale: 1, x: 0, y: 0 };
-        let totalArea = 0;
-        let isComplete = false;
-
-        const start = () => {
-            if (profileEffectWindow.__profileAvatarRevealed) {
-                isComplete = true;
-                revealPhoto();
+        link.addEventListener('pointermove', track);
+        const paper = getComputedStyle(link.closest('.profile-card-container')!).backgroundColor;
+        const start = performance.now();
+        function frame(now: number) {
+            const time = (now - start) / 1100;
+            if (time >= 1 || reduce.matches || !canvas.offsetWidth) {
+                link.removeEventListener('pointermove', track);
+                canvas.remove();
                 return;
             }
-
-            const rect = linkArea.getBoundingClientRect();
-            cvs.width = Math.floor(rect.width);
-            cvs.height = Math.floor(rect.height);
-            totalArea = cvs.width * cvs.height;
-            isComplete = false;
-
-            cvs.style.opacity = '1';
-            cvs.style.pointerEvents = 'auto';
-            imgContainer.classList.add('opacity-0');
-            mask.classList.add('opacity-0', 'pointer-events-none');
-
-            const scale = Math.max(cvs.width / img.naturalWidth, cvs.height / img.naturalHeight);
-            const x = (cvs.width / 2) - (img.naturalWidth / 2) * scale;
-            const y = (cvs.height / 2) - (img.naturalHeight / 2) * scale;
-            drawParams = { scale, x, y };
-
-            rootParticle = new Particle(0, 0, cvs.width, cvs.height);
-            animate();
-        };
-
-        const animate = () => {
-            if (!ctx || !rootParticle) return;
-            if (isComplete) return;
-
-            const cvs = canvas as HTMLCanvasElement;
-            ctx.clearRect(0, 0, cvs.width, cvs.height);
-            rootParticle.draw(ctx, img, drawParams.scale, drawParams.x, drawParams.y);
-            
-            const restoredArea = rootParticle.getRestoredArea();
-            if (restoredArea / totalArea >= AUTO_COMPLETE_RATIO) {
-                finishEffect();
-            } else {
-                animationFrameId = requestAnimationFrame(animate);
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillStyle = paper;
+            ctx.fillRect(0, 0, size, size);
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.beginPath();
+            for (let y = step / 2; y < size; y += step) {
+                for (let x = step / 2; x < size; x += step) {
+                    const distance = Math.hypot(x - pointer.x, y - pointer.y);
+                    const sweep = (x + .64 * y) / size * .35 + .037 * Math.sin(y * .025);
+                    const t = Math.min(1, Math.max(0, (time - sweep) * 2.65, 1 - distance / 142));
+                    const r = step * (.33 + .43 * t * t * (3 - 2 * t));
+                    ctx.moveTo(x + r, y);
+                    ctx.arc(x, y, r, 0, Math.PI * 2);
+                }
             }
-        };
-
-        const finishEffect = () => {
-            isComplete = true;
-            profileEffectWindow.__profileAvatarRevealed = true;
-            cancelAnimationFrame(animationFrameId);
-            revealPhoto();
-        };
-
-        const handleMouseMove = (e: Event) => {
-            if (isComplete) return;
-
-            const event = e as MouseEvent;
-            const rect = cvs.getBoundingClientRect();
-            const mouseX = event.clientX - rect.left;
-            const mouseY = event.clientY - rect.top;
-
-            if (rootParticle) {
-                rootParticle.checkMouse(mouseX, mouseY);
-            }
-        };
-
-        const handleResize = () => {
-            window.clearTimeout(resizeTimer);
-            if (profileEffectWindow.__profileAvatarRevealed) {
-                isComplete = true;
-                revealPhoto();
-                return;
-            }
-            cancelAnimationFrame(animationFrameId);
-            resizeTimer = window.setTimeout(start, 200);
-        };
-
-        linkArea.addEventListener('mousemove', handleMouseMove);
-
-        if (img.complete) {
-            start();
-        } else {
-            img.onload = start;
+            ctx.fill();
+            requestAnimationFrame(frame);
         }
-
-        window.addEventListener('resize', handleResize);
-        profileEffectWindow.__profileAvatarEffectCleanup = () => {
-            cancelAnimationFrame(animationFrameId);
-            window.clearTimeout(resizeTimer);
-            linkArea.removeEventListener('mousemove', handleMouseMove);
-            window.removeEventListener('resize', handleResize);
-            if (img.onload === start) img.onload = null;
-        };
+        requestAnimationFrame(frame);
     }
-
-    function bindProfileEffectToSwup() {
-        if (profileEffectWindow.__profileAvatarSwupHookBound || !window.swup?.hooks) {
-            return;
-        }
-        profileEffectWindow.__profileAvatarSwupHookBound = true;
-        window.swup.hooks.on('page:view', initSplitEffect);
-    }
-
-    if (!profileEffectWindow.__profileAvatarLifecycleBound) {
-        profileEffectWindow.__profileAvatarLifecycleBound = true;
-        document.addEventListener('astro:page-load', initSplitEffect);
-        if (window.swup?.hooks) {
-            bindProfileEffectToSwup();
-        } else {
-            document.addEventListener('swup:enable', bindProfileEffectToSwup, { once: true });
-        }
-    }
-    initSplitEffect();
 </script>

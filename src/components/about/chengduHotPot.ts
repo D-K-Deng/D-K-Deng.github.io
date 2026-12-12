@@ -1,5 +1,6 @@
 import * as T from "three";
 import { Model, type Point } from "./miniatureCasting";
+import { nextFrame } from "./nextFrame";
 
 const tau = 2 * Math.PI;
 const soupY = 0.462;
@@ -391,7 +392,56 @@ function springOnion() {
   return piece;
 }
 
-export function createChengduHotPot() {
+// Curl three wisps through the space above the stock. One strip per plume,
+// with soft edges and a moving crest instead of a cloud of particle sprites.
+function steam(time: { value: number }) {
+  const vapor = new T.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  vapor.onBeforeCompile = (shader) => {
+    shader.uniforms.simmerTime = time;
+    shader.vertexShader =
+      "uniform float simmerTime; varying vec3 wisp;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
+        float lane = float(gl_InstanceID);
+        float age = fract(simmerTime * (.41 + .046 * lane) + .38 * lane);
+        float height = uv.y;
+        float curl = sin(8. * height - simmerTime * 2.6 + lane * 4.);
+        vec3 transformed = position;
+        transformed.x = .08 * curl * height + position.x * (.078 + .25 * height);
+        transformed.y = height * (.43 + .16 * sin(2.8 * lane)) + .18 * age;
+        wisp = vec3(uv, age);`,
+      );
+    shader.fragmentShader =
+      "varying vec3 wisp;\n" +
+      shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        `
+        float d = abs(wisp.x - .5);
+        float density = sin(3.14159 * wisp.z) * sin(3.14159 * wisp.y);
+        diffuseColor.rgb = mix(vec3(1.,.94,.83), vec3(.39,.31,.24), smoothstep(.04, .28, d));
+        diffuseColor.a = .29 * density * (1. - smoothstep(.015, .44, d));`,
+      );
+  };
+  const plumes = new T.InstancedMesh(
+    new T.PlaneGeometry(1, 1, 1, 20),
+    vapor,
+    3,
+  );
+  const matrix = new T.Matrix4();
+  for (let i = 0; i < 3; i++)
+    plumes.setMatrixAt(
+      i,
+      matrix.makeTranslation((i - 1) * 0.225, 0.475, 0.18 - 0.08 * i),
+    );
+  return plumes;
+}
+
+export async function createChengduHotPot() {
   const group = new T.Group();
   const bowl = new T.Group();
   // The low warmer cradles the vessel at a display angle so the broth and the
@@ -402,6 +452,8 @@ export function createChengduHotPot() {
   potHardware(group, bowl);
   const time = { value: 0 };
   bowl.add(brothSurface(time));
+  group.add(steam(time));
+  await nextFrame();
   const wet = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.38,
@@ -483,11 +535,13 @@ function boilingOil(bowl: T.Group) {
     );
   };
   const beads = new T.InstancedMesh(
-    new T.SphereGeometry(1, 16, 12),
+    new T.SphereGeometry(1, 12, 8),
     bead,
     vents.length * 3 + 28,
   );
-  const wakeGeometry = ring(1, 0.035);
+  const wakeGeometry = new T.TorusGeometry(1, 0.035, 5, 24).rotateX(
+    -Math.PI / 2,
+  );
   const strength = new T.InstancedBufferAttribute(
     new Float32Array(vents.length * 2),
     1,
@@ -523,6 +577,7 @@ function boilingOil(bowl: T.Group) {
   strength.setUsage(T.DynamicDrawUsage);
   const part = new T.Object3D();
   return (seconds: number) => {
+    beads.count = rings.count = 0;
     for (let i = 0; i < vents.length; i++) {
       const [x, z, h, r, period, offset] = vents[i];
       const phase = (seconds / period + offset) % 1;
@@ -535,7 +590,7 @@ function boilingOil(bowl: T.Group) {
       part.position.set(x, soupY - 0.003, z);
       part.scale.set(1.75 * r * cap, 1.15 * r * cap, 1.55 * r * cap);
       part.updateMatrix();
-      beads.setMatrixAt(3 * i, part.matrix);
+      if (cap > 0.01) beads.setMatrixAt(beads.count++, part.matrix);
       const visible =
         T.MathUtils.smoothstep(phase, 0.215, 0.255) *
         (1 - T.MathUtils.smoothstep(phase, 0.632, 0.667));
@@ -549,7 +604,7 @@ function boilingOil(bowl: T.Group) {
       const waist = drop / Math.sqrt(elongation);
       part.scale.set(waist, drop * elongation, waist);
       part.updateMatrix();
-      beads.setMatrixAt(3 * i + 1, part.matrix);
+      if (visible > 0.01) beads.setMatrixAt(beads.count++, part.matrix);
       const smallAir = T.MathUtils.clamp((phase - 0.265) / 0.29, 0, 1);
       const little =
         0.46 *
@@ -563,20 +618,21 @@ function boilingOil(bowl: T.Group) {
       );
       part.scale.set(little, 1.17 * little, little);
       part.updateMatrix();
-      beads.setMatrixAt(3 * i + 2, part.matrix);
+      if (little > 0.001) beads.setMatrixAt(beads.count++, part.matrix);
       for (let j = 0; j < 2; j++) {
         const t = T.MathUtils.clamp(
           (phase - 0.631 - j * 0.06) / (0.35 - j * 0.05),
           0,
           1,
         );
+        if (t === 0 || t === 1) continue;
         const radius = 0.014 + 0.103 * t;
         part.position.set(x + driftX, soupY + 0.011, z + driftZ);
         part.scale.set(radius, 0.26 * radius, radius * 0.93);
         part.updateMatrix();
-        rings.setMatrixAt(2 * i + j, part.matrix);
+        rings.setMatrixAt(rings.count, part.matrix);
         strength.setX(
-          2 * i + j,
+          rings.count++,
           0.77 *
             (1 - j * 0.31) *
             T.MathUtils.smoothstep(t, 0, 0.1) *
@@ -599,7 +655,7 @@ function boilingOil(bowl: T.Group) {
       );
       part.scale.set(dome, dome * 0.64, dome);
       part.updateMatrix();
-      beads.setMatrixAt(3 * vents.length + i, part.matrix);
+      beads.setMatrixAt(beads.count++, part.matrix);
     }
     beads.instanceMatrix.needsUpdate = true;
     rings.instanceMatrix.needsUpdate = true;

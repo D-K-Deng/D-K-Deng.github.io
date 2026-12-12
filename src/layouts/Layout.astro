@@ -248,7 +248,7 @@ const bannerOffset =
 
     <!-- increase the page height during page transition to prevent the scrolling animation from jumping -->
     <div id="page-height-extend" class="hidden h-[300vh]"></div>
-    <script src="/scripts/fireworks.js" defer></script>
+    <script is:inline src="/scripts/fireworks.js" defer data-swup-ignore-script></script>
   </body>
 </html>
 
@@ -511,11 +511,6 @@ function disableAnimation() {
   setClickOutsideToClose("nav-menu-panel", [
     "nav-menu-panel",
     "nav-menu-switch",
-  ]);
-  setClickOutsideToClose("search-panel", [
-    "search-panel",
-    "search-bar",
-    "search-switch",
   ]);
 
   function loadHue() {

@@ -1,6 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { nextFrame } from "./nextFrame";
 
 const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const straightUp = v(0, 1, 0);
@@ -168,10 +169,6 @@ function displayArt() {
       varying vec2 screenUV;
       uniform vec2 gaze;
       uniform float smile, blink;
-      float segment(vec2 p, vec2 a, vec2 b) {
-        vec2 ab = b - a;
-        return length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0., 1.));
-      }
       float stroke(float distance, float width) {
         float aa = clamp(fwidth(distance), .65, 4.);
         return 1. - smoothstep(width - aa, width + aa, distance);
@@ -188,17 +185,24 @@ function displayArt() {
         vec2 q = p - vec2(side * 122. + gaze.x * 24., 3. + gaze.y * 16.);
         vec2 brow = p - vec2(side * 122.+gaze.x*9., 63.+smile*4.+gaze.y*8.);
         float eyebrow = arch(vec2(brow.x,brow.y-side*brow.x*.062), 40., 9.+smile*4., 4.8);
-        vec2 radius = vec2(18.+3.*blink, mix(38.,3.4,blink));
+        float joy = smoothstep(.50,.94,smile);
+        float lid = max(joy, blink);
+        vec2 radius = vec2(19.+2.*lid, mix(36.,4.5,lid));
         float oval = stroke((length(q/radius)-1.)*min(radius.x,radius.y),0.);
-        float chevron = min(segment(q,vec2(side*17.,18.),vec2(-side*13.,0.)),
-                            segment(q,vec2(-side*13.,0.),vec2(side*16.,-18.)));
-        float closed = arch(q,19.,4.,4.);
-        float eye = mix(oval, mix(stroke(chevron,6.),closed,blink), smile);
+        float closed = arch(q,19.,4.+10.*joy,5.2);
+        float eye = mix(oval, closed, smoothstep(.72,.97,lid));
         vec2 mouth = p - vec2(gaze.x*8., -55. + gaze.y*4.);
-        float grin = arch(mouth, 42.+smile*4., -13.-smile*6., 4.8);
-        vec3 rgb = mix(paper, vec3(.68,.69,.64), eyebrow);
-        rgb = mix(rgb,vec3(.33,.35,.32),eye);
-        rgb = mix(rgb,vec3(.53,.56,.50),grin);
+        float grin = arch(mouth, 38.+smile*9., -11.-smile*13., 5.2);
+        vec2 cheek = (p - vec2(side*150., -38.))/vec2(31.,13.);
+        paper = mix(paper,vec3(.99,.64,.49),.52*joy*exp(-dot(cheek,cheek)));
+        vec3 rgb = mix(paper, vec3(.62,.64,.58), eyebrow);
+        rgb = mix(rgb,vec3(.18,.21,.2),eye);
+        float gleam = stroke(length(q-vec2(-5.,13.)),5.5);
+        rgb = mix(rgb,vec3(1.),gleam*eye*(1.-lid));
+        rgb = mix(rgb,vec3(.33,.42,.38),grin);
+        float reflection = p.x + .58*p.y + 210. - 62.*gaze.x;
+        rgb += vec3(.042) * (1.-smoothstep(2.,102.,abs(reflection)));
+        rgb *= .97+.03*(1.-smoothstep(.78,1.28,length(p/vec2(256.,172.))));
         gl_FragColor = vec4(rgb,1.);
       }
     `,
@@ -382,7 +386,7 @@ function graspCable() {
   return cable;
 }
 
-export function createEmoPrototype() {
+export async function createEmoPrototype() {
   const group = new T.Group();
   group.name = "EmoPus";
   const product = new T.Group();
@@ -418,27 +422,25 @@ export function createEmoPrototype() {
     y: number,
     z: number,
     rx = 0,
-    ry = 0,
-    rz = 0,
   ) {
-    const geom = g.index ? g.toNonIndexed() : g;
-    geom.rotateX(rx);
-    geom.rotateY(ry);
-    geom.rotateZ(rz);
-    geom.translate(x, y, z);
+    if (rx) g.rotateX(rx);
+    g.translate(x, y, z);
     let bucket = chunks.get(m);
     if (!bucket) {
       bucket = [];
       chunks.set(m, bucket);
     }
-    bucket.push(geom);
+    bucket.push(g.index ? g.toNonIndexed() : g);
   }
 
   const headY = -0.123;
   const { body, rim, front, screenY, speakerSeats } = headShell();
   const panelY = headY + screenY;
-  fixed(body, shell, 0, headY, 0);
-  fixed(rim, shell, 0, headY, 0);
+  // Keep the shared vertices and smooth normals around both curved sides.
+  const casing = new T.Mesh(mergeGeometries([body, rim])!, shell);
+  casing.position.y = headY - head.position.y;
+  head.add(casing);
+  await nextFrame();
 
   // Matte amber carrier, recessed charcoal gasket and a silver lip around
   // the pale OLED panel shown in the labelled construction drawing.
@@ -521,6 +523,7 @@ export function createEmoPrototype() {
     for (const part of parts) part.dispose();
   }
   chunks.clear();
+  await nextFrame();
 
   // Underside carrier for the motor capstans, between the four arm roots.
   fixed(housing(0.58, 0.28, 0.55, 4, 0.093), insert, 0, -0.889, 0);
@@ -550,6 +553,7 @@ export function createEmoPrototype() {
     for (const g of parts) g.dispose();
   }
 
+  await nextFrame();
   function instances(
     geometry: T.BufferGeometry,
     material: T.Material,
@@ -593,6 +597,7 @@ export function createEmoPrototype() {
   const naturalBend = [-0.14, 0.21, 0.14, -0.19];
   const turning = [1.66, -1.43, -1.05, 1.31];
   const rise = [0.64, 0.49, 1.07, 0.86];
+  await nextFrame();
   const cable = graspCable();
   product.add(cable);
   const gripElevations = [0, 0.015, 0.025, 0.13, 0.26, 0.13, -0.23, -0.2];
@@ -610,14 +615,17 @@ export function createEmoPrototype() {
     scale = v();
   const basis = new T.Matrix4();
   const previousEnds = [v(), v()];
-  let graspExpression = 0;
+  let graspExpression = 0,
+    motion = 0,
+    tappedAt = -3;
   function pose(progress: number, demonstration = false) {
-    const motion = demonstration
+    motion = demonstration
       ? T.MathUtils.smootherstep(progress, 0.05, 0.79)
       : T.MathUtils.smoothstep(progress, 0, 1);
     cable.visible = demonstration;
     graspExpression = T.MathUtils.smoothstep(motion, 0.2, 0.92);
-    face.smile.value = graspExpression;
+  }
+  function articulate(seconds: number, greeting: number) {
     for (let arm = 0; arm < armCount; arm++) {
       const heading = baseAngles[arm];
       cursor.set(Math.sin(heading) * 0.253, -1.052, Math.cos(heading) * 0.231);
@@ -625,15 +633,26 @@ export function createEmoPrototype() {
       previousEnds[1].copy(cursor);
       for (let j = 0; j < segmentsPerArm; j++) {
         const t = (j + 0.5) / segmentsPerArm;
-        const grasping = demonstration && arm === 0;
+        const grasping = cable.visible && arm === 0;
         const bend = grasping ? 1.72 : turning[arm];
-        const yaw = heading + (naturalBend[arm] + bend * motion) * t ** 1.32;
+        const wave = seconds * 2.1 - t * 2.9 + arm * 1.74;
+        const flutter = Math.sin(
+          (seconds - tappedAt) * 10 - t * 3.8 + arm * 0.58,
+        );
+        const yaw =
+          heading +
+          (naturalBend[arm] + bend * motion) * t ** 1.32 +
+          (grasping
+            ? 0
+            : t * (0.09 * Math.cos(wave) + 0.31 * greeting * flutter));
         const rest =
           (0.028 + 0.026 * Math.sin(arm * 1.4)) * Math.sin(Math.PI * t);
         const elevation = grasping
           ? T.MathUtils.lerp(rest, gripElevations[j], motion) +
             0.58 * Math.sin(Math.PI * motion) * Math.sin(Math.PI * t * 0.75)
-          : rest + motion * rise[arm] * Math.sin(Math.PI * t * 1.18);
+          : rest +
+            motion * rise[arm] * Math.sin(Math.PI * t * 1.18) +
+            t * (0.095 * Math.sin(wave) + greeting * (0.62 + 0.48 * flutter));
         direction.set(
           Math.sin(yaw) * Math.cos(elevation),
           Math.sin(elevation),
@@ -684,6 +703,11 @@ export function createEmoPrototype() {
         true;
   }
   function animate(seconds: number, pointerX: number, pointerY: number) {
+    const age = seconds - tappedAt;
+    const greeting =
+      T.MathUtils.smoothstep(age, 0, 0.23) *
+      (1 - T.MathUtils.smootherstep(age, 0.93, 1.78));
+    articulate(seconds, greeting);
     // A short double blink punctuates a longer look. Even with the arm held
     // around a cable the smile relaxes and the robot can turn to the visitor.
     const t = seconds % 6.8;
@@ -698,18 +722,31 @@ export function createEmoPrototype() {
       -0.66,
       0.65,
     );
-    face.smile.value = expression * (0.66 + 0.34 * graspExpression);
+    face.smile.value = Math.max(
+      greeting,
+      expression * (0.86 + 0.14 * graspExpression),
+    );
     face.gaze.set(
       0.84 * pointerX + 0.18 * Math.sin(seconds * 0.83),
       0.88 * pointerY + 0.13 * Math.sin(seconds * 1.17),
     );
     head.rotation.set(
-      -0.116 * pointerY + 0.026 * Math.sin(seconds * 1.05),
+      -0.116 * pointerY +
+        0.026 * Math.sin(seconds * 1.05) +
+        0.088 * greeting * Math.sin(age * 8),
       0.3 * pointerX + 0.075 * Math.sin(seconds * 0.67),
-      -0.025 * pointerX + 0.015 * Math.sin(seconds * 0.78),
+      -0.025 * pointerX + 0.015 * Math.sin(seconds * 0.78) - 0.116 * greeting,
       "YXZ",
     );
   }
   pose(0);
-  return { group, pose, animate };
+  animate(0, 0, 0);
+  return {
+    group,
+    pose,
+    animate,
+    tap: (seconds: number) => {
+      tappedAt = seconds;
+    },
+  };
 }

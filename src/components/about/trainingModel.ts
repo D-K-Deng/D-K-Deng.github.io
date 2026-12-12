@@ -35,11 +35,11 @@ function printedScale(
     ink.lineTo(x(xStart + traceWidth), y);
     ink.stroke();
   }
-  ink.font = `500 38px ${labelFamily}`;
+  ink.font = `500 43px ${labelFamily}`;
   ink.fillStyle = "#2d3434";
   ink.fillText(label, 36, 92);
   ink.fillStyle = "#" + color.toString(16).padStart(6, "0");
-  ink.fillRect(37, 119, 61, 7);
+  ink.fillRect(37, 119, 86, 8);
   if (bottom) {
     ink.font = "26px Consolas, monospace";
     ink.fillStyle = "#454c48";
@@ -81,6 +81,26 @@ export function createTrainingModel(zh: boolean, labelFamily: string) {
   const badges: T.Mesh[] = [];
   const spacers: T.Mesh[][] = [];
   const spineZ = -0.72;
+  // Only the step number is a measurement here. Plot heights are traced
+  // from the source chart, so the read head doesn't invent metric values.
+  const counter = document.createElement("canvas");
+  counter.width = 256;
+  counter.height = 80;
+  const ctx = counter.getContext("2d")!;
+  ctx.font = "bold 44px Consolas, monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const digits = new T.CanvasTexture(counter);
+  digits.colorSpace = T.SRGBColorSpace;
+  digits.minFilter = T.LinearFilter;
+  digits.generateMipmaps = false;
+  const readout = new T.Mesh(
+    new T.PlaneGeometry(0.5, 0.156),
+    new T.MeshBasicMaterial({ map: digits, toneMapped: false }),
+  );
+  readout.position.set(-1.322, -0.114, 0.062);
+  let step = 0;
+  const head = { value: 0 };
   for (const x of [-1.46, 1.46]) {
     const post = new T.Mesh(
       new T.CylinderGeometry(0.024, 0.024, 2.12, 18),
@@ -100,15 +120,29 @@ export function createTrainingModel(zh: boolean, labelFamily: string) {
       nickel,
     );
     layer.add(metal);
-    const scale = new T.Mesh(
-      new T.PlaneGeometry(3.3, 0.664),
-      new T.MeshStandardMaterial({
-        map: printedScale(labels[k], colors[k], k === 2, labelFamily),
-        roughness: 0.67,
-      }),
-    );
+    const paper = new T.MeshStandardMaterial({
+      map: printedScale(labels[k], colors[k], k === 2, labelFamily),
+      roughness: 0.67,
+    });
+    paper.onBeforeCompile = (shader) => {
+      shader.uniforms.head = head;
+      shader.uniforms.traceColor = { value: new T.Color(colors[k]) };
+      shader.fragmentShader =
+        "uniform float head; uniform vec3 traceColor;\n" +
+        shader.fragmentShader.replace(
+          "#include <map_fragment>",
+          `#include <map_fragment>
+        vec2 p = (vMapUv - .5) * vec2(3.3,.664);
+        float grid = step(-.97,p.x) * step(abs(p.y),.238);
+        float behind = 1. - smoothstep(head-.02, head+.005, p.x);
+        float band = .048 + .13 * exp(-16. * abs(p.x-head));
+        diffuseColor.rgb = mix(diffuseColor.rgb,traceColor,grid*behind*band);`,
+        );
+    };
+    const scale = new T.Mesh(new T.PlaneGeometry(3.3, 0.664), paper);
     scale.position.z = 0.055;
     layer.add(scale);
+    if (k === 0) layer.add(readout);
     for (const side of [-1, 1]) {
       const rivet = new T.Mesh(polished, pins);
       rivet.scale.setScalar(0.47);
@@ -182,6 +216,19 @@ export function createTrainingModel(zh: boolean, labelFamily: string) {
     const n = Math.min(98, Math.floor(cursor)),
       f = cursor - n;
     const x = xStart + (traceWidth * cursor) / 99;
+    head.value = x;
+    if (Math.round(cursor) + 1 !== step) {
+      step = Math.round(cursor) + 1;
+      ctx.fillStyle = "#263435";
+      ctx.fillRect(0, 0, 256, 80);
+      ctx.fillStyle = "#b0f2db";
+      ctx.fillText(
+        zh ? `第 ${step} 步` : `STEP ${String(step).padStart(3, "0")}`,
+        128,
+        42,
+      );
+      digits.needsUpdate = true;
+    }
     for (let i = 0; i < needles.length; i++) {
       needles[i].position.x = x;
       badges[i].position.set(
@@ -210,7 +257,6 @@ export function createTrainingModel(zh: boolean, labelFamily: string) {
         bracket.scale.z = backZ - spineZ;
       }
     });
-    readTrace(99 * focus);
     group.rotation.set(-0.025, yaw, -0.032, "YXZ");
   }
   function animate(seconds: number, pointerX: number, pointerY: number) {
@@ -227,5 +273,6 @@ export function createTrainingModel(zh: boolean, labelFamily: string) {
     );
   }
   pose(0);
+  readTrace(0);
   return { group, pose, animate };
 }

@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 import { Model, type Point } from "./miniatureCasting";
 import { createChengduHotPot } from "./chengduHotPot";
+import { nextFrame } from "./nextFrame";
 const stone = 0xd5cbb6,
   ivory = 0xeee6d4,
   soot = 0x484f4e;
@@ -34,6 +35,8 @@ function pitchedRoof(
 function kunshan() {
   const m = new Model();
   m.box([1.34, 0.035, 0.63], [0, 0.036, 0], stone);
+  m.box([1.31, 0.022, 0.6], [0, 0.062, 0], ivory);
+  m.box([1.17, 0.015, 0.45], [0, 0.082, -0.018], slate);
   m.box([1.15, 0.347, 0.42], [0, 0.245, -0.018], glass);
   const reflections = [0x6e8f90, 0x89a4a1, 0x839c9a, 0x759595];
   for (let i = 0; i < 12; i++) {
@@ -78,6 +81,25 @@ function kunshan() {
   }
   section.closePath();
   m.profile(section, 0.63, [0, 0, 0], slate);
+  // Stainless ridges and the darker soffit reveal the depth of each roof bay.
+  for (let i = 0; i <= bays; i++) {
+    const x = -0.672 + step * i;
+    m.box([0.009, 0.011, 0.633], [x, 0.568, 0], ivory);
+    if (i === bays) continue;
+    m.box([0.226, 0.025, 0.417], [x + step / 2, 0.437, -0.018], soot);
+    for (const side of [-1, 1])
+      m.box(
+        [0.1, 0.006, 0.63],
+        [x + step / 2 + side * 0.05, 0.505, 0],
+        0x829193,
+        [0, 0, side * 0.403],
+      );
+  }
+  for (const side of [-1, 1]) {
+    m.box([0.091, 0.193, 0.009], [side * 0.048, 0.195, 0.205], 0x375f61);
+    m.box([0.006, 0.061, 0.011], [side * 0.015, 0.184, 0.213], brass);
+    m.box([0.46, 0.012, 0.026], [side * 0.339, 0.299, 0.216], 0xc8b897);
+  }
   for (const z of [-0.265, 0.265])
     for (let i = 0; i < bays; i++) {
       const x = -0.672 + (i + 0.5) * step;
@@ -100,6 +122,20 @@ function durham() {
   m.box([0.6, 0.035, 1.12], [-0.009, 0.03, -0.03], stone);
   m.box([0.47, 0.285, 0.84], [0.002, 0.19, -0.155], quarry);
   pitchedRoof(m, 0.004, 0.335, -0.155, 0.545, 0.88, 0.162, 0x556469);
+  m.rod([0.004, 0.498, -0.597], [0.004, 0.498, 0.204], 0.008, slate, 8);
+  for (const side of [-1, 1]) {
+    m.box([0.022, 0.012, 0.87], [side * 0.267, 0.335, -0.155], trim);
+    for (let bay = 0; bay < 10; bay++) {
+      const z = -0.566 + bay * 0.077;
+      m.rod(
+        [0.004, 0.497, z],
+        [0.004 + side * 0.272, 0.335, z],
+        0.004,
+        0x7e8e8b,
+        5,
+      );
+    }
+  }
   m.box([0.513, 0.199, 0.83], [0, 0.144, -0.135], quarry);
   for (const side of [-1, 1])
     for (let i = 0; i < 6; i++) {
@@ -111,6 +147,15 @@ function durham() {
       m.box([0.006, 0.096, 0.005], [side * 0.266, 0.163, z + 0.048], trim);
     }
   m.box([0.31, 0.895, 0.31], [towerX, 0.495, towerZ], quarry);
+  // Recess the upper belfry and wrap the tracery around the return walls.
+  for (const y of [0.289, 0.464, 0.779, 0.926])
+    m.box([0.325, 0.012, 0.325], [0, y, towerZ], 0x736d62);
+  for (let step = 0; step < 3; step++)
+    m.box(
+      [0.227 - 0.015 * step, 0.012, 0.106 - 0.024 * step],
+      [0, 0.053 + 0.011 * step, 0.448 - step * 0.012],
+      trim,
+    );
   for (const y of [0.307, 0.48, 0.795, 0.941])
     m.box([0.339, 0.019, 0.338], [towerX, y, towerZ], trim);
   for (const face of [-1, 1])
@@ -158,6 +203,16 @@ function durham() {
         [towerX + side * 0.157, 0.675, towerZ + dz],
         soot,
       );
+    for (let j = 0; j < 6; j++)
+      m.box(
+        [0.007, 0.007, 0.203],
+        [side * 0.162, 0.6 + j * 0.026, towerZ],
+        stone,
+      );
+    for (const dz of [-0.082, 0, 0.082]) {
+      m.box([0.007, 0.068, 0.035], [side * 0.158, 0.865, towerZ + dz], slate);
+      m.box([0.009, 0.061, 0.006], [side * 0.16, 0.864, towerZ + dz], trim);
+    }
     for (let j = 0; j < 5; j++)
       m.box(
         [0.224, 0.006, 0.008],
@@ -227,6 +282,17 @@ function guangzhou() {
       T.MathUtils.lerp(0.146 * Math.sin(a), 0.131 * Math.sin(b), t),
     ];
   };
+  for (const [y, r, h, color] of [
+    [0.012, 0.276, 0.024, slate],
+    [0.028, 0.27, 0.008, brass],
+    [0.046, 0.234, 0.03, glass],
+    [0.062, 0.23, 0.008, ivory],
+  ])
+    m.solid(new T.CylinderGeometry(r, r, h, 40).scale(1, 1, 0.73), color, [
+      0,
+      y,
+      0,
+    ]);
   m.post(0.025, 0.034, 0.8, [0.014, 0.453, 0], slate, 30);
   m.post(0.09, 0.043, 0.18, [0.023, 0.89, 0], glass, 30);
   for (let i = 0; i < count; i++)
@@ -237,6 +303,19 @@ function guangzhou() {
       m.rod(foot(i, t), foot(i + 1, t), 0.0064, brass, 5);
   }
   m.post(0.128, 0.139, 0.035, [0.028, 0.993, 0], slate, 40);
+  for (let floor = 0; floor < 5; floor++) {
+    const r = 0.073 + floor * 0.011;
+    m.post(
+      r,
+      r,
+      0.008,
+      [0.026, 0.863 + floor * 0.027, 0],
+      floor === 4 ? brass : soot,
+      28,
+    );
+  }
+  for (const y of [1.109, 1.141, 1.173, 1.205])
+    m.post(0.023, 0.025, 0.009, [0.026, y, 0], 0xb0674c, 12);
   m.post(0.02, 0.044, 0.167, [0.026, 1.091, 0], ivory);
   m.post(0.008, 0.02, 0.116, [0.026, 1.226, 0], brass);
   m.post(0.001, 0.008, 0.055, [0.026, 1.309, 0], soot);
@@ -248,6 +327,24 @@ function hanover() {
   m.box([1.15, 0.04, 0.49], [0, 0.031, 0], stone);
   m.box([1.08, 0.235, 0.42], [0, 0.162, 0], brick);
   m.box([1.114, 0.025, 0.444], [0, 0.286, 0], ivory);
+  m.box([1.105, 0.01, 0.432], [0, 0.266, 0], 0x764638);
+  m.box([1.09, 0.018, 0.43], [0, 0.065, 0], stone);
+  // Recessed door with a columned entry, dentil cornice and copper roof seams.
+  m.box([0.105, 0.156, 0.019], [0, 0.14, 0.217], 0x39534d);
+  m.box([0.184, 0.017, 0.074], [0, 0.22, 0.235], ivory);
+  m.box([0.211, 0.011, 0.088], [0, 0.235, 0.235], stone);
+  m.box([0.199, 0.015, 0.08], [0, 0.063, 0.235], ivory);
+  for (const sign of [-1, 1]) {
+    m.post(0.012, 0.014, 0.156, [sign * 0.072, 0.141, 0.256], ivory, 8);
+    m.box([0.039, 0.056, 0.006], [sign * 0.024, 0.176, 0.229], 0xc9ac79);
+    m.box([0.051, 0.124, 0.048], [sign * 0.409, 0.418, -0.04], brick);
+    m.box([0.064, 0.016, 0.059], [sign * 0.409, 0.482, -0.04], stone);
+    for (const z of [-0.14, 0, 0.14])
+      for (const y of [0.128, 0.215]) {
+        m.box([0.008, 0.058, 0.046], [sign * 0.542, y, z], ivory);
+        m.box([0.008, 0.045, 0.033], [sign * 0.548, y, z], soot);
+      }
+  }
   const roof = new T.Shape();
   roof.moveTo(-0.228, 0);
   roof.lineTo(0, 0.103);
@@ -260,11 +357,18 @@ function hanover() {
   ridge.translate(0, 0, -0.56);
   ridge.rotateY(Math.PI / 2);
   m.solid(ridge, slate, [0, 0.295, 0]);
+  for (let i = -7; i <= 7; i++) {
+    const x = i * 0.074;
+    if (Math.abs(x) > 0.16)
+      m.rod([x, 0.399, 0], [x, 0.295, 0.229], 0.003, 0x82908d, 5);
+  }
   for (const x of [-0.402, -0.134, 0.134, 0.402]) {
     for (const dx of [-0.086, 0, 0.086])
       for (const y of [0.128, 0.215]) {
         m.box([0.05, 0.061, 0.008], [x + dx, y, 0.212], ivory);
         m.box([0.034, 0.046, 0.009], [x + dx, y, 0.218], soot);
+        m.box([0.004, 0.045, 0.004], [x + dx, y, 0.223], stone);
+        m.box([0.034, 0.004, 0.004], [x + dx, y + 0.004, 0.223], stone);
       }
   }
   m.box([0.312, 0.288, 0.315], [0, 0.405, 0.05], brick);
@@ -276,6 +380,8 @@ function hanover() {
   m.box([0.325, 0.031, 0.326], [0, 0.555, 0.05], ivory);
   m.box([0.257, 0.206, 0.259], [0, 0.666, 0.05], ivory);
   m.box([0.288, 0.026, 0.283], [0, 0.773, 0.05], ivory);
+  for (const y of [0.58, 0.748, 0.976])
+    m.post(0.124, 0.129, 0.012, [0, y, 0.05], brass, 24);
   const cupola = new T.LatheGeometry(
     [
       [0.129, 0.777],
@@ -790,28 +896,27 @@ function towerClock(model: T.Mesh, cast: T.Material) {
   };
 }
 
-export function createLandmarks() {
+export async function createLandmarks() {
   const material = new T.MeshStandardMaterial({
     vertexColors: true,
     metalness: 0.23,
     roughness: 0.49,
     side: T.DoubleSide,
   });
-  const hotPot = createChengduHotPot();
-  const [pavilion, chapel, tower, library] = [
-    kunshan,
-    durham,
-    guangzhou,
-    hanover,
-  ].map((make) => make().finish(material));
-  const models = [hotPot.group, pavilion, chapel, tower, library];
-  const animate = [
-    hotPot.animate,
-    lakeLotus(pavilion, material),
-    chapelWindows(chapel, material),
-    bubbleTram(tower, material),
-    towerClock(library, material),
-  ];
+  const hotPot = await createChengduHotPot();
+  const models: T.Object3D[] = [hotPot.group];
+  const animate = [hotPot.animate];
+  for (const [make, motion] of [
+    [kunshan, lakeLotus],
+    [durham, chapelWindows],
+    [guangzhou, bubbleTram],
+    [hanover, towerClock],
+  ] as const) {
+    await nextFrame();
+    const model = make().finish(material);
+    models.push(model);
+    animate.push(motion(model, material));
+  }
   animate.forEach((update) => update(0));
   return { models, animate };
 }

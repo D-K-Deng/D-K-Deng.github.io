@@ -2,7 +2,7 @@
   import { AUTO_MODE, DARK_MODE, LIGHT_MODE } from "@constants/constants.ts";
   import I18nKey from "@i18n/i18nKey";
   import { i18n } from "@i18n/translation";
-  import Icon from "@iconify/svelte";
+  import Icon, { type IconifyIcon } from "@iconify/svelte/dist/OfflineIcon.svelte";
   import {
     applyThemeToDocument,
     getStoredTheme,
@@ -11,7 +11,10 @@
   import { onMount } from "svelte";
   import type { LIGHT_DARK_MODE } from "@/types/config.ts";
 
-  let { locale = "en" }: { locale?: string } = $props();
+  let { locale = "en", themeIcons }: {
+    locale?: string;
+    themeIcons: Record<"light" | "dark" | "auto", IconifyIcon>;
+  } = $props();
   const modeLabel = $derived(
     locale.toLowerCase().replace("_", "-").startsWith("zh")
       ? "明暗模式"
@@ -75,19 +78,19 @@
   >
     <div class="absolute" class:opacity-0={mode !== LIGHT_MODE}>
       <Icon
-        icon="material-symbols:wb-sunny-outline-rounded"
+        icon={themeIcons.light}
         class="text-[1.25rem]"
       ></Icon>
     </div>
     <div class="absolute" class:opacity-0={mode !== DARK_MODE}>
       <Icon
-        icon="material-symbols:dark-mode-outline-rounded"
+        icon={themeIcons.dark}
         class="text-[1.25rem]"
       ></Icon>
     </div>
     <div class="absolute" class:opacity-0={mode !== AUTO_MODE}>
       <Icon
-        icon="material-symbols:radio-button-partial-outline"
+        icon={themeIcons.auto}
         class="text-[1.25rem]"
       ></Icon>
     </div>
@@ -104,7 +107,7 @@
         onclick={() => switchScheme(LIGHT_MODE)}
       >
         <Icon
-          icon="material-symbols:wb-sunny-outline-rounded"
+          icon={themeIcons.light}
           class="text-[1.25rem] mr-3"
         ></Icon>
         {i18n(I18nKey.lightMode, locale)}
@@ -115,7 +118,7 @@
         onclick={() => switchScheme(DARK_MODE)}
       >
         <Icon
-          icon="material-symbols:dark-mode-outline-rounded"
+          icon={themeIcons.dark}
           class="text-[1.25rem] mr-3"
         ></Icon>
         {i18n(I18nKey.darkMode, locale)}
@@ -126,7 +129,7 @@
         onclick={() => switchScheme(AUTO_MODE)}
       >
         <Icon
-          icon="material-symbols:radio-button-partial-outline"
+          icon={themeIcons.auto}
           class="text-[1.25rem] mr-3"
         ></Icon>
         {i18n(I18nKey.systemMode, locale)}
